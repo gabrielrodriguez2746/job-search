@@ -47,7 +47,12 @@ def test_location_filter_falls_back_to_home_cities():
     no_country = [{"facetParameter": "locations", "values": [
         {"descriptor": "Barcelona Gran Vía", "id": "bcn"}, {"descriptor": "Basel", "id": "bsl"}]}]
     assert location_filter(no_country, "spain", RULES.home_area) == {"locations": ["bcn"]}
-    assert location_filter(no_country, "spain", None) == {}
+    assert location_filter(no_country, "spain", None) == {}  # filters by place, nothing here
+
+
+def test_location_filter_tells_no_location_facet_apart():
+    assert location_filter([FACETS[0]], "spain", RULES.home_area) is None
+    assert location_filter([], "spain", RULES.home_area) is None
 
 
 class FakeSite:
@@ -121,6 +126,13 @@ def test_a_site_without_location_filters_is_read_up_to_a_limit(site, monkeypatch
     fake = site(postings(100), facets=[])
     workday.fetch_company(NOVARTIS, RULES, "spain", sleep=lambda s: None)
     assert [s["offset"] for s in fake.searches] == [0, 20]
+
+
+def test_a_site_with_only_other_filters_is_read_up_to_a_limit(site, monkeypatch):
+    monkeypatch.setattr(workday, "MAX_JOBS", 40)
+    fake = site(postings(100), facets=[FACETS[0]])  # job family only, no location filter
+    rows = workday.fetch_company(NOVARTIS, RULES, "spain", sleep=lambda s: None)
+    assert [s["offset"] for s in fake.searches] == [0, 20] and len(rows) == 40
 
 
 def test_requests_are_spaced_out(site):

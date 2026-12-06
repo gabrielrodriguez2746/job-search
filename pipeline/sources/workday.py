@@ -47,15 +47,17 @@ def page_url(base: str, external_path: str) -> str:
     return f"{host}/{tenant_site.split('/', 1)[1]}{external_path}"
 
 
-def location_filter(facets: list[dict], country: str | None, home_area: re.Pattern | None) -> dict[str, list[str]]:
+def location_filter(facets: list[dict], country: str | None,
+                    home_area: re.Pattern | None) -> dict[str, list[str]] | None:
     """The search filter for jobs in the person's country, from the facets a Workday search returns.
 
     Sites name their location facets differently (locationCountry, Location_Country, locations, nested in a
     locationMainGroup...), so this looks for any value whose name is the country, preferring a country facet
-    over a list of cities. With no country value it falls back to the home-area cities. Empty when nothing
-    matches.
+    over a list of cities. With no country value it falls back to the home-area cities. Empty when the site
+    has location filters but none for this place; None when it has no location filter at all.
     """
     found: dict[str, list[str]] = {}
+    location_params: set[str] = set()
 
     def walk(items):
         for item in items:
@@ -66,6 +68,7 @@ def location_filter(facets: list[dict], country: str | None, home_area: re.Patte
             param = item.get("facetParameter") or ""
             if "loc" not in param.lower():
                 continue
+            location_params.add(param)
             for value in values:
                 name = value.get("descriptor") or ""
                 if (country and re.search(rf"\b{re.escape(country)}\b", name, re.IGNORECASE)) or (
@@ -73,6 +76,8 @@ def location_filter(facets: list[dict], country: str | None, home_area: re.Patte
                     found.setdefault(param, []).append(value["id"])
 
     walk(facets)
+    if not location_params:
+        return None
     country_params = [p for p in found if "country" in p.lower()]
     if country_params:
         return {country_params[0]: found[country_params[0]]}
@@ -109,8 +114,10 @@ def fetch_company(company: dict, rules: Rules, country: str | None, sleep=time.s
 
     first = search({}, 0)
     facets = location_filter(first.get("facets") or [], country, rules.home_area)
-    if first.get("facets") and not facets:
-        return []  # the site filters by location and has nothing in this country
+    if facets is None:
+        facets = {}  # no location filter: read up to MAX_JOBS and let the location check sort them out
+    elif not facets:
+        return []  # the site filters by location and has nothing in this place
     page = first
     if facets:
         sleep(PAUSE)
