@@ -1,0 +1,24 @@
+# Test copy of an Android profile's filter rules, kept apart from any real profile.
+
+[filter]
+# The title must match one of these.
+title_include = ['android|mobile|kotlin|platform|developer experience|devex|productivity|software engineer']
+# Titles that are clearly below the target level or the wrong job.
+title_exclude = [
+  '\b(junior|jr\.?|intern(ship)?|trainee|graduate|mid[- ]?level|working student|flutter|react native|qa|tester|teacher|instructor|tutor|product manager|program manager|designer|recruiter|sales|marketing|analyst|ai trainer|coding specialist)\b',
+]
+# Barcelona area: hybrid or on-site there is fine (on-site-only is judged later, from the description).
+home_area = ['barcelona|catalonia|catalunya|catalu[nñ]a|\bCT, Spain|sant cugat|vall[eè]s|badalona|hospitalet|terrassa|sabadell|castelldefels']
+# Remote regions that include someone living in Spain.
+remote_regions = ['\b(spain|espa[nñ]a|europe|european|eu|eea|emea|worldwide|anywhere|global|international|cet|cest|gmt|utc|iberia)\b']
+
+# iOS-only or backend-only titles: out unless the title also names Android.
+[[filter.exclude_unless]]
+exclude = ['\b(ios|swift|back[- ]?end)\b']
+unless = ['android']
+
+# Generic titles ("Software Engineer", "Platform Engineer") only count if the description shows native
+# Android. Kotlin alone often means backend, so it doesn't count.
+[[filter.description_rules]]
+when_title_lacks = ['android|mobile']
+description_needs = ['\b(android|jetpack compose)\b']

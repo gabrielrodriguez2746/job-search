@@ -1,0 +1,72 @@
+# Example profile: senior brand / marketing manager, Barcelona, consumer health, pharma and FMCG.
+# Copy this folder to profiles/<your-name>/ and adjust. Patterns are case-insensitive regular expressions;
+# each list is joined with "|". Write \b for a whole word.
+
+[search]
+sites = ["linkedin", "indeed"]
+hours_old = 336
+results_wanted = 20
+country_indeed = "spain"
+# LinkedIn refuses after a handful of searches, so each run does a few and the next run carries on.
+linkedin_max_searches = 6
+
+# Spanish job titles too: many postings in Spain are in Spanish.
+terms = [
+  "International Brand Manager",
+  "Senior Brand Manager",
+  "Marketing Manager",
+  "Head of Marketing",
+  "Jefe de producto",
+]
+
+[[search.locations]]
+name = "Barcelona"
+location = "Barcelona, Spain"
+is_remote = false
+
+[[search.locations]]
+name = "Remote Spain"
+location = "Spain"
+is_remote = true
+
+[filter]
+title_include = [
+  'brand|marketing|\bmarca\b|category manager|portfolio|go-to-market|\bcmo\b',
+  'product manager|jef[ea]/?a? de producto|responsable de (producto|marketing|marca)|director/?a? de marketing',
+]
+# Below the target level, or not a marketing job. "Jefe de producto" searches also return kitchen jobs.
+title_exclude = [
+  '\b(junior|jr|intern(ship)?|trainee|becari[oa]|pr[aá]cticas|assistant|asistente|coordinator|coordinador|coordinadora|executive|ejecutiv[oa]|specialist|especialista|temporal)\b',
+  '\b(cocina|chef|partida|camarer[oa]|delegaci[oó]n|sales representative|delegad[oa])\b',
+]
+home_area = ['barcelona|catalonia|catalunya|catalu[nñ]a|\bCT, Spain|sant cugat|vall[eè]s|badalona|hospitalet|terrassa|sabadell|gav[aà]|cornell[aà]|viladecans|sitges']
+remote_regions = ['\b(spain|espa[nñ]a|europe|european|eu|eea|emea|worldwide|anywhere|global|international|cet|cest|gmt|utc|iberia)\b']
+# Agencies to mark as recruiters, on top of the built-in list (Randstad, Hays, Michael Page…).
+# recruiters = ['pharma search partners']
+
+# "Product Manager" means brand marketing in pharma and consumer goods, but software in tech.
+# A product-manager title without a marketing word needs marketing language in the description,
+# and no software-team language.
+[[filter.description_rules]]
+when_title_has = ['product manager|jef[ea]/?a? de producto|responsable de producto']
+when_title_lacks = ['marketing|brand|marca']
+description_needs = ['\b(brand|marca|marketing plan|plan de marketing|launch|lanzamiento|KOL|consumer|consumidor|shopper|trade marketing|P&L|market share|cuota de mercado|portfolio)\b']
+description_avoids = ['\b(sprints?|backlog|scrum|user stories|engineers|engineering teams?|product owners?|squads?)\b']
+
+[sources.jobspy]
+enabled = true
+
+[sources.companies]
+enabled = true  # reads companies.toml in the profile folder, if there is one
+
+[sources.himalayas]
+queries = ["brand manager", "marketing manager"]
+country = "ES"
+max_pages = 2
+
+[sources.remotive]
+category = "marketing"
+
+[sources.jobicy]
+industry = "marketing"
+geo = "europe"

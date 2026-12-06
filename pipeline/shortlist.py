@@ -1,0 +1,124 @@
+"""Render a profile's shortlist from its data/jobs.jsonl + data/scores.jsonl, keeping the decisions already marked.
+
+Writes shortlist.md (the record, with the decisions) and shortlist.html (the same jobs as a page to read in a
+browser). Both number the jobs the same way, best score first, so the person can say "apply to 2 and 5".
+
+Run: python -m pipeline.shortlist [--profile NAME]
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+from datetime import date
+
+from pipeline import dashboard
+from pipeline import profile as profiles
+from pipeline.console import utf8_output
+from pipeline.store import latest_scores, read_jsonl
+
+SHORTLIST_MIN = 60  # scores at or above this go in the main table
+DECISIONS = {"apply", "maybe", "skip"}
+
+# A table row in shortlist.md: | decision | score | ... | `key` |
+_ROW = re.compile(r"^\|\s*(?P<decision>[^|]*?)\s*\|.*`(?P<key>[0-9a-f]{12})`\s*\|\s*$")
+
+
+def read_decisions(markdown: str) -> dict[str, str]:
+    decisions = {}
+    for line in markdown.splitlines():
+        match = _ROW.match(line)
+        if match and match["decision"].lower() in DECISIONS:
+            decisions[match["key"]] = match["decision"].lower()
+    return decisions
+
+
+def _cell(text: str | None) -> str:
+    return (text or "").replace("|", "/").replace("\n", " ").strip()
+
+
+def _company(job: dict) -> str:
+    name = _cell(job["company"])
+    return f"{name} (recruiter)" if job.get("via_recruiter") else name
+
+
+def ranked(jobs: list[dict], scores: dict[str, dict]) -> list[tuple[dict, dict]]:
+    """Scored jobs as (job, score), best first; job number N in the shortlist is item N-1 here."""
+    by_key = {job["key"]: job for job in jobs}
+    scored = sorted((s for s in scores.values() if s["key"] in by_key), key=lambda s: (-s["score"], s["key"]))
+    return [(by_key[s["key"]], s) for s in scored]
+
+
+def link(job: dict) -> str:
+    return job.get("job_url_direct") or job["job_url"]
+
+
+def render(jobs: list[dict], scores: dict[str, dict], decisions: dict[str, str], today: str) -> str:
+    numbered = list(enumerate(ranked(jobs, scores), 1))
+    top = [(n, s) for n, (_, s) in numbered if s["score"] >= SHORTLIST_MIN]
+    rest = [(n, s) for n, (_, s) in numbered if s["score"] < SHORTLIST_MIN]
+    by_key = {job["key"]: job for job in jobs}
+
+    def row(item: tuple[int, dict]) -> str:
+        number, s = item
+        job = by_key[s["key"]]
+        role = f"[{_cell(job['title'])}]({link(job)})"
+        return (
+            f"| {decisions.get(s['key'], '')} | {number} | {s['score']} | {role} | {_company(job)} "
+            f"| {_cell(s.get('where'))} | {_cell(s.get('salary'))} | {_cell(s.get('why'))} | `{s['key']}` |"
+        )
+
+    header = (
+        "| Decision | # | Score | Role | Company | Where | Salary | Why | Key |\n"
+        "|---|---|---|---|---|---|---|---|---|"
+    )
+    lines = [
+        "# Shortlist",
+        "",
+        f"Updated {today}. Mark the **Decision** column with `apply`, `maybe` or `skip`; it is kept when this file is rebuilt.",
+        "",
+        f"## Worth a look (score ≥ {SHORTLIST_MIN}): {len(top)}",
+        "",
+        header,
+        *[row(item) for item in top],
+        "",
+        f"## Below the bar: {len(rest)}",
+        "",
+        header,
+        *[row(item) for item in rest],
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def main() -> None:
+    utf8_output()
+    parser = argparse.ArgumentParser()
+    profiles.add_argument(parser)
+    build(profiles.load(parser.parse_args().profile))
+
+
+def current_decisions(profile: profiles.Profile) -> dict[str, str]:
+    shortlist = profile.shortlist
+    return read_decisions(shortlist.read_text(encoding="utf-8")) if shortlist.exists() else {}
+
+
+def build(profile: profiles.Profile, changes: dict[str, str | None] | None = None) -> None:
+    """Rebuild shortlist.md and shortlist.html, keeping the decisions already marked, with `changes` applied
+    (a decision per job key; None clears it)."""
+    decisions = current_decisions(profile)
+    for key, decision in (changes or {}).items():
+        if decision is None:
+            decisions.pop(key, None)
+        else:
+            decisions[key] = decision
+    jobs, scores = read_jsonl(profile.jobs), latest_scores(read_jsonl(profile.scores))
+    today = date.today().isoformat()
+    profile.shortlist.write_text(render(jobs, scores, decisions, today), encoding="utf-8")
+    page = profile.shortlist.with_suffix(".html")
+    page.write_text(dashboard.render(ranked(jobs, scores), decisions, today, profile.name, SHORTLIST_MIN), encoding="utf-8")
+    print(f"Wrote {profile.shortlist} and {page}")
+
+
+if __name__ == "__main__":
+    main()

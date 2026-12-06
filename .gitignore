@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
+# Raw collector output: regenerated on each run
+profiles/*/data/raw/
+profiles/*/applications/*/*.pdf
+profiles/*/data/linkedin.json
+dist/
+profiles/*/shortlist.html

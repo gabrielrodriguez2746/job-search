@@ -1,0 +1,14 @@
+{
+  "name": "job-search",
+  "owner": {"name": "Gabriel Rodriguez"},
+  "description": "A discreet, AI-assisted job search for Claude.",
+  "plugins": [
+    {
+      "name": "job-search",
+      "source": "./",
+      "description": "Finds jobs on LinkedIn, Indeed, remote boards and employers' own job pages, scores them against what you want, keeps a shortlist, and tailors your CV for the ones you pick. You send every application yourself.",
+      "version": "0.1.0",
+      "category": "productivity"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "name": "job-search",
+  "version": "0.1.0",
+  "description": "A discreet, AI-assisted job search: finds jobs on LinkedIn, Indeed, remote boards and employers' own job pages, scores them against what you want, keeps a shortlist, and tailors your CV for the ones you pick. You send every application yourself.",
+  "author": {
+    "name": "Gabriel Rodriguez"
+  },
+  "keywords": [
+    "jobs",
+    "job search",
+    "cv",
+    "career"
+  ],
+  "license": "Apache-2.0",
+  "repository": "https://github.com/gabrielrodriguez2746/job-search"
+}

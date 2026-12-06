@@ -1,0 +1,107 @@
+#!/bin/sh
+# Run a job-search command: job-helper <command> [options]
+#   commands: check, setup_profile, collect, review, add_job, score, shortlist, decide, render_cv
+#
+# The first run makes a Python environment with the libraries in requirements.txt, in ~/.job-helper (or
+# JOB_HELPER_HOME), and later runs reuse it; it is remade when requirements.txt changes. If the computer has
+# no usable Python 3.11 or newer, it gets one through uv (Astral's Python installer, from GitHub).
+#
+# Profiles live in the folder the command runs from, unless JOB_PROFILES_DIR says otherwise.
+set -eu
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+HOME_DIR=${JOB_HELPER_HOME:-$HOME/.job-helper}
+VENV=$HOME_DIR/venv
+STAMP=$VENV/requirements.sha
+
+if [ $# -eq 0 ]; then
+    sed -n '2,3p' "$0" | cut -c3-
+    exit 2
+fi
+
+say() { echo "job-helper: $*" >&2; }
+
+checksum() {
+    if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
+}
+
+find_python() {
+    for candidate in python3.14 python3.13 python3.12 python3.11 python3; do
+        if command -v "$candidate" >/dev/null 2>&1 &&
+            "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
+            echo "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
+uv_target() {
+    case "$(uname -s)-$(uname -m)" in
+        Linux-x86_64) echo x86_64-unknown-linux-gnu ;;
+        Linux-aarch64|Linux-arm64) echo aarch64-unknown-linux-gnu ;;
+        Darwin-arm64) echo aarch64-apple-darwin ;;
+        Darwin-x86_64) echo x86_64-apple-darwin ;;
+        *) return 1 ;;
+    esac
+}
+
+# uv, the Python installer from Astral: the one on PATH, or its official standalone build from GitHub.
+get_uv() {
+    command -v curl >/dev/null 2>&1 || command -v python3 >/dev/null 2>&1 || return 1
+    if command -v uv >/dev/null 2>&1; then command -v uv; return 0; fi
+    UV=$HOME_DIR/uv/uv
+    if [ ! -x "$UV" ]; then
+        target=$(uv_target) || { say "can't get Python for $(uname -s) $(uname -m)"; return 1; }
+        url=https://github.com/astral-sh/uv/releases/latest/download/uv-$target.tar.gz
+        mkdir -p "$HOME_DIR/uv"
+        if command -v curl >/dev/null 2>&1; then
+            curl -fsSL "$url" | tar -xz -C "$HOME_DIR/uv" --strip-components 1 || return 1
+        else
+            python3 -c 'import io, sys, tarfile, urllib.request
+data = urllib.request.urlopen(sys.argv[1], timeout=120).read()
+with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+    for member in archive.getmembers():
+        member.name = member.name.split("/", 1)[-1]
+        if member.isfile():
+            archive.extract(member, sys.argv[2])' "$url" "$HOME_DIR/uv" || return 1
+        fi
+    fi
+    echo "$UV"
+}
+
+make_venv() {
+    mkdir -p "$HOME_DIR"
+    rm -rf "$VENV"
+    if PYTHON=$(find_python) && "$PYTHON" -m venv "$VENV" >/dev/null 2>&1; then
+        say "setting up Python libraries (first run only, about a minute)"
+    else
+        rm -rf "$VENV"
+        say "getting Python with uv (first run only, a few minutes)"
+        UV=$(get_uv) || return 1
+        UV_PYTHON_INSTALL_DIR=$HOME_DIR/python "$UV" venv --quiet --seed --python 3.12 "$VENV" || return 1
+    fi
+    # set -e is off inside "if !", so each step says when it failed
+    "$VENV/bin/python" -m pip install --quiet --disable-pip-version-check -r "$ROOT/requirements.txt" || return 1
+    checksum "$ROOT/requirements.txt" > "$STAMP"
+}
+
+command=$1
+shift
+case $command in
+    check|setup_profile|collect|review|add_job|score|shortlist|decide|render_cv) ;;
+    *) say "unknown command '$command'"; exit 2 ;;
+esac
+
+if [ ! -x "$VENV/bin/python" ] || [ ! -f "$STAMP" ] || [ "$(cat "$STAMP")" != "$(checksum "$ROOT/requirements.txt")" ]; then
+    if ! (make_venv) >&2; then
+        rm -rf "$VENV"
+        say "couldn't download Python or its libraries. If this runs in Claude's sandbox, open Settings →"
+        say "Capabilities, turn on internet use and choose Any website under Allowed websites, then try again."
+        exit 1
+    fi
+fi
+
+export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
+export JOB_PROFILES_DIR="${JOB_PROFILES_DIR:-$PWD}"
+exec "$VENV/bin/python" -m "pipeline.$command" "$@"

@@ -1,0 +1,24 @@
+---
+name: add-job
+description: Add a job the person found themselves (a link, a pasted job ad, a job alert email) to their job search and score it. Use when they share a job link or ad, or ask "what do you think of this job?".
+---
+
+# Add a job by hand
+
+Commands run `"${CLAUDE_PLUGIN_ROOT}/bin/job-helper"` (written `job-helper` below) from the person's
+job-search folder. With more than one profile there, add `--profile <name>`.
+
+1. Get the full job text: open the link (browser or web fetch), or use the text they pasted. If the page
+   needs a sign-in, ask them to paste the job text instead; never sign in for them.
+2. Write it to a file as JSON:
+
+       {"url": "...", "title": "...", "company": "...", "location": "...", "description": "the full job text",
+        "is_remote": false, "salary": "only if the ad gives one"}
+
+   `url`, `title`, `company` and `description` are required. With pasted text and no link, use the
+   employer's careers page address as `url`.
+3. Run `job-helper add_job job.json` and delete the file. It says whether the job was added, already there,
+   or had its description filled in.
+4. Score it the way the find-jobs skill describes (read `criteria.md`, `job-helper review` to get its key,
+   then `job-helper score`), and tell the person the score and the reason in two or three sentences:
+   what fits, what doesn't, and what to find out before applying.
