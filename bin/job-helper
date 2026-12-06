@@ -2,8 +2,9 @@
 # Run a job-search command: job-helper <command> [options]
 #   commands: check, setup_profile, collect, review, add_job, score, shortlist, decide, render_cv
 #
-# The first run makes a Python environment with the libraries in requirements.txt, in ~/.job-helper (or
-# JOB_HELPER_HOME), and later runs reuse it; it is remade when requirements.txt changes. If the computer has
+# The first run makes a Python environment with the libraries in requirements.lock (exact versions, checked
+# against their hashes), in ~/.job-helper (or JOB_HELPER_HOME); later runs reuse it, and it is remade when
+# requirements.lock changes. If the computer has
 # no usable Python 3.11 or newer, it gets one through uv (Astral's Python installer, from GitHub).
 #
 # Profiles live in the folder the command runs from, unless JOB_PROFILES_DIR says otherwise.
@@ -13,6 +14,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 HOME_DIR=${JOB_HELPER_HOME:-$HOME/.job-helper}
 VENV=$HOME_DIR/venv
 STAMP=$VENV/requirements.sha
+LOCK=$ROOT/requirements.lock
 
 if [ $# -eq 0 ]; then
     sed -n '2,3p' "$0" | cut -c3-
@@ -22,7 +24,10 @@ fi
 say() { echo "job-helper: $*" >&2; }
 
 checksum() {
-    if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
+    if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
+    elif command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | cut -d' ' -f1
+    else python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$1"
+    fi
 }
 
 find_python() {
@@ -36,38 +41,56 @@ find_python() {
     return 1
 }
 
-uv_target() {
+# uv's standalone build for this computer, pinned to one version and checked against its published sha256
+# (from https://github.com/astral-sh/uv/releases/tag/0.13.13). To update: change the version and the four sums.
+UV_VERSION=0.13.13
+uv_build() {
     case "$(uname -s)-$(uname -m)" in
-        Linux-x86_64) echo x86_64-unknown-linux-gnu ;;
-        Linux-aarch64|Linux-arm64) echo aarch64-unknown-linux-gnu ;;
-        Darwin-arm64) echo aarch64-apple-darwin ;;
-        Darwin-x86_64) echo x86_64-apple-darwin ;;
+        Linux-x86_64) echo "x86_64-unknown-linux-gnu f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9" ;;
+        Linux-aarch64|Linux-arm64) echo "aarch64-unknown-linux-gnu 0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e" ;;
+        Darwin-arm64) echo "aarch64-apple-darwin 9e859ab62a9ad9a37ad8f33bb6982fd1529f1d6cd166355b77eb30fec703a5e5" ;;
+        Darwin-x86_64) echo "x86_64-apple-darwin 3d03adbdd9f943190a6cc21042396d084f5389a2f2fdeea947616ed8f39d90f5" ;;
         *) return 1 ;;
     esac
 }
 
-# uv, the Python installer from Astral: the one on PATH, or its official standalone build from GitHub.
-get_uv() {
-    command -v curl >/dev/null 2>&1 || command -v python3 >/dev/null 2>&1 || return 1
-    if command -v uv >/dev/null 2>&1; then command -v uv; return 0; fi
-    UV=$HOME_DIR/uv/uv
-    if [ ! -x "$UV" ]; then
-        target=$(uv_target) || { say "can't get Python for $(uname -s) $(uname -m)"; return 1; }
-        url=https://github.com/astral-sh/uv/releases/latest/download/uv-$target.tar.gz
-        mkdir -p "$HOME_DIR/uv"
-        if command -v curl >/dev/null 2>&1; then
-            curl -fsSL "$url" | tar -xz -C "$HOME_DIR/uv" --strip-components 1 || return 1
-        else
-            python3 -c 'import io, sys, tarfile, urllib.request
-data = urllib.request.urlopen(sys.argv[1], timeout=120).read()
-with tarfile.open(fileobj=io.BytesIO(data)) as archive:
-    for member in archive.getmembers():
-        member.name = member.name.split("/", 1)[-1]
-        if member.isfile():
-            archive.extract(member, sys.argv[2])' "$url" "$HOME_DIR/uv" || return 1
-        fi
+download() {
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL -o "$2" "$1"
+    else
+        python3 -c 'import shutil, sys, urllib.request
+with urllib.request.urlopen(sys.argv[1], timeout=120) as answer, open(sys.argv[2], "wb") as out:
+    shutil.copyfileobj(answer, out)' "$1" "$2"
     fi
-    echo "$UV"
+}
+
+# uv, the Python installer from Astral: the one on PATH, or its official standalone build from GitHub.
+# The build is downloaded and unpacked in a scratch folder and only moved into place once its checksum
+# matches, so a broken download is never kept.
+get_uv() {
+    if command -v uv >/dev/null 2>&1; then command -v uv; return 0; fi
+    dir=$HOME_DIR/uv-$UV_VERSION
+    if [ ! -x "$dir/uv" ]; then
+        build=$(uv_build) || { say "can't get Python for $(uname -s) $(uname -m)"; return 1; }
+        target=${build% *}
+        sum=${build#* }
+        scratch=$HOME_DIR/uv-download.$$
+        rm -rf "$scratch" && mkdir -p "$scratch/unpacked" || return 1
+        if ! download "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-$target.tar.gz" \
+                "$scratch/uv.tar.gz"; then
+            rm -rf "$scratch"; return 1
+        fi
+        if [ "$(checksum "$scratch/uv.tar.gz")" != "$sum" ]; then
+            say "the downloaded uv doesn't match its published checksum; not using it"
+            rm -rf "$scratch"; return 1
+        fi
+        if ! tar -xzf "$scratch/uv.tar.gz" -C "$scratch/unpacked" --strip-components 1 ||
+                [ ! -x "$scratch/unpacked/uv" ]; then
+            rm -rf "$scratch"; return 1
+        fi
+        rm -rf "$dir" && mv "$scratch/unpacked" "$dir" && rm -rf "$scratch" || return 1
+    fi
+    echo "$dir/uv"
 }
 
 make_venv() {
@@ -82,8 +105,9 @@ make_venv() {
         UV_PYTHON_INSTALL_DIR=$HOME_DIR/python "$UV" venv --quiet --seed --python 3.12 "$VENV" || return 1
     fi
     # set -e is off inside "if !", so each step says when it failed
-    "$VENV/bin/python" -m pip install --quiet --disable-pip-version-check -r "$ROOT/requirements.txt" || return 1
-    checksum "$ROOT/requirements.txt" > "$STAMP"
+    "$VENV/bin/python" -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary :all: \
+        -r "$LOCK" || return 1
+    checksum "$LOCK" > "$STAMP"
 }
 
 command=$1
@@ -93,7 +117,7 @@ case $command in
     *) say "unknown command '$command'"; exit 2 ;;
 esac
 
-if [ ! -x "$VENV/bin/python" ] || [ ! -f "$STAMP" ] || [ "$(cat "$STAMP")" != "$(checksum "$ROOT/requirements.txt")" ]; then
+if [ ! -x "$VENV/bin/python" ] || [ ! -f "$STAMP" ] || [ "$(cat "$STAMP")" != "$(checksum "$LOCK")" ]; then
     if ! (make_venv) >&2; then
         rm -rf "$VENV"
         say "couldn't download Python or its libraries. If this runs in Claude's sandbox, open Settings →"

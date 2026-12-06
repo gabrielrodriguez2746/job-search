@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
 NAME = "job-search"
-INCLUDE = [".claude-plugin", "bin", "pipeline", "skills", "examples", "requirements.txt", "README.md", "LICENSE"]
+INCLUDE = [".claude-plugin", "bin", "pipeline", "skills", "examples", "requirements.txt", "requirements.lock", "README.md", "LICENSE"]
 SKIP = {"__pycache__", ".DS_Store"}
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 
