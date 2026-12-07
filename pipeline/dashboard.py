@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from html import escape
 
+from pipeline.links import job_link
+
 LABELS = {"apply": "Apply", "maybe": "Maybe", "skip": "Skip"}
 
 CSS = """
@@ -67,15 +69,10 @@ buttons.forEach(b => b.addEventListener('click', () => {
 """
 
 
-def _safe_url(url: str | None) -> str | None:
-    """Only web links: job data comes from outside and must not become a script link."""
-    return url if url and url.startswith(("https://", "http://")) else None
-
-
 def _card(number: int, job: dict, score: dict, decision: str | None, threshold: int) -> str:
     value = score["score"]
     level = "high" if value >= 80 else "mid" if value >= threshold else "low"
-    url = _safe_url(job.get("job_url_direct") or job.get("job_url"))
+    url = job_link(job)  # only web links: job data comes from outside and must not become a script link
     title = escape(job.get("title") or "")
     title_html = f'<a href="{escape(url)}" target="_blank" rel="noopener">{title}</a>' if url else title
     company = escape(job.get("company") or "")

@@ -15,6 +15,7 @@ from datetime import date
 from pipeline import dashboard
 from pipeline import profile as profiles
 from pipeline.console import utf8_output
+from pipeline.links import job_link, markdown_url
 from pipeline.store import latest_scores, read_jsonl
 
 SHORTLIST_MIN = 60  # scores at or above this go in the main table
@@ -34,7 +35,7 @@ def read_decisions(markdown: str) -> dict[str, str]:
 
 
 def _cell(text: str | None) -> str:
-    return (text or "").replace("|", "/").replace("\n", " ").strip()
+    return re.sub(r"\s+", " ", text or "").replace("|", "/").strip()
 
 
 def _company(job: dict) -> str:
@@ -49,8 +50,11 @@ def ranked(jobs: list[dict], scores: dict[str, dict]) -> list[tuple[dict, dict]]
     return [(by_key[s["key"]], s) for s in scored]
 
 
-def link(job: dict) -> str:
-    return job.get("job_url_direct") or job["job_url"]
+def _title(job: dict) -> str:
+    """The title, linked to the job when it has a web address. Job data never becomes another kind of link."""
+    title = _cell(job["title"]).replace("[", "(").replace("]", ")")
+    url = job_link(job)
+    return f"[{title}]({markdown_url(url)})" if url else title
 
 
 def render(jobs: list[dict], scores: dict[str, dict], decisions: dict[str, str], today: str) -> str:
@@ -62,7 +66,7 @@ def render(jobs: list[dict], scores: dict[str, dict], decisions: dict[str, str],
     def row(item: tuple[int, dict]) -> str:
         number, s = item
         job = by_key[s["key"]]
-        role = f"[{_cell(job['title'])}]({link(job)})"
+        role = _title(job)
         return (
             f"| {decisions.get(s['key'], '')} | {number} | {s['score']} | {role} | {_company(job)} "
             f"| {_cell(s.get('where'))} | {_cell(s.get('salary'))} | {_cell(s.get('why'))} | `{s['key']}` |"

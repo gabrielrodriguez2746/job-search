@@ -16,7 +16,7 @@ import secrets
 
 from pipeline import profile as profiles
 from pipeline.console import utf8_output
-from pipeline.links import web_url
+from pipeline.links import job_link
 from pipeline.store import latest_scores, read_jsonl
 
 
@@ -46,7 +46,7 @@ def plain(text: str | None, limit: int | None = None) -> str:
 
 
 def link(job: dict) -> str:
-    return web_url(job.get("job_url_direct")) or web_url(job.get("job_url")) or "(no web link)"
+    return job_link(job) or "(no web link)"
 
 
 def missing_description(job: dict) -> bool:

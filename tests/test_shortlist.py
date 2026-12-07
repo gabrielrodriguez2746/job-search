@@ -38,3 +38,14 @@ def test_latest_score_wins_and_unscored_excludes_scored():
 def test_salary_text():
     assert salary_text({}) == "not listed"
     assert salary_text({"min_amount": 60000.0, "max_amount": 80000.0, "currency": "EUR", "interval": "yearly"}) == "60,000–80,000 EUR / yearly"
+
+
+def test_only_web_links_reach_the_shortlist():
+    jobs = [{"key": "aaaaaaaaaaaa", "title": "Evil [x]", "company": "Acme", "job_url": "javascript:alert(1)"},
+            {"key": "bbbbbbbbbbbb", "title": "Data", "company": "Beta", "job_url_direct": "data:text/html,x",
+             "job_url": "https://b.example/job(1)"}]
+    md = render(jobs, SCORES, {}, "2026-11-09")
+    assert "javascript:" not in md and "data:" not in md
+    assert "| Evil (x) |" in md  # no link at all, and brackets can't open one
+    assert "[Data](https://b.example/job%281%29)" in md
+    assert read_decisions(render(jobs, SCORES, {"bbbbbbbbbbbb": "skip"}, "2026-11-09")) == {"bbbbbbbbbbbb": "skip"}
