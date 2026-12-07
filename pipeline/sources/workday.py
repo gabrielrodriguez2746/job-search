@@ -28,6 +28,9 @@ PAGE = 20  # the most a Workday search returns at once
 MAX_JOBS = 200  # per employer, when its site has no location filter to narrow the search
 PAUSE = 1.5  # seconds between requests to the same site
 
+# A location facet by name: locations, locationCountry, Location_Country, primaryLocation... but not a word that
+# merely contains "location", such as workerSubTypeAllocation.
+_LOCATION_FACET = re.compile(r"(?:^|[_\W])(?:location|country|city)|Location|Country|City|LOCATION|COUNTRY")
 _ADDRESS = re.compile(
     r"^(?:https?://)?(?P<host>(?P<tenant>[\w-]+)\.wd\d+\.myworkdayjobs\.com)/(?:[a-z]{2}-[A-Z]{2}/)?(?P<site>[\w-]+)/?$"
 )
@@ -66,7 +69,7 @@ def location_filter(facets: list[dict], country: str | None,
                 walk(v for v in values if "facetParameter" in v)
                 continue
             param = item.get("facetParameter") or ""
-            if "loc" not in param.lower():
+            if not _LOCATION_FACET.search(param):
                 continue
             location_params.add(param)
             for value in values:

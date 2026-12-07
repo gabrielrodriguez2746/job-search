@@ -53,6 +53,8 @@ def test_location_filter_falls_back_to_home_cities():
 def test_location_filter_tells_no_location_facet_apart():
     assert location_filter([FACETS[0]], "spain", RULES.home_area) is None
     assert location_filter([], "spain", RULES.home_area) is None
+    allocation = {"facetParameter": "workerSubTypeAllocation", "values": [{"descriptor": "Regular", "id": "r"}]}
+    assert location_filter([allocation], "spain", RULES.home_area) is None
 
 
 class FakeSite:
