@@ -1,4 +1,5 @@
-"""Read and write a profile's job files: data/jobs.jsonl (collected) and data/scores.jsonl (scored)."""
+"""Read and write a profile's job files: data/jobs.jsonl (collected), data/scores.jsonl (scored) and
+data/decisions.jsonl (the person's decisions)."""
 
 from __future__ import annotations
 

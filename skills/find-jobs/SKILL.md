@@ -69,8 +69,8 @@ Ask which ones they want to apply to, think about, or skip, by number. Record wh
 
 (`clear` removes a decision.) It checks every pair before saving, rebuilds `shortlist.md` and
 `shortlist.html`, and prints each change with the job's title: read those back to them so a wrong number is
-caught. Numbers follow the current order, so record decisions before scoring anything new. Never edit the
-decisions in `shortlist.md` by hand.
+caught. Numbers follow the current order, so record decisions before scoring anything new. This is the only
+way to record a decision: one typed into `shortlist.md` is not kept.
 
 For the ones marked apply, offer the apply skill (tailored CV and cover note).
 

@@ -1,7 +1,12 @@
-"""Render a profile's shortlist from its data/jobs.jsonl + data/scores.jsonl, keeping the decisions already marked.
+"""Render a profile's shortlist from its data/jobs.jsonl, data/scores.jsonl and data/decisions.jsonl.
 
-Writes shortlist.md (the record, with the decisions) and shortlist.html (the same jobs as a page to read in a
-browser). Both number the jobs the same way, best score first, so the person can say "apply to 2 and 5".
+Writes shortlist.md (the jobs as text, with the decisions) and shortlist.html (the same jobs as a page to read
+in a browser). Both number the jobs the same way, best score first, so the person can say "apply to 2 and 5".
+
+Decisions live in data/decisions.jsonl, which only pipeline.decide adds to. The shortlist files only show
+them: a decision typed into shortlist.md, by hand or by an assistant, is not kept. Profiles made before that
+file existed had their decisions in shortlist.md only; those are carried over once, the first time the
+shortlist is rebuilt.
 
 Run: python -m pipeline.shortlist [--profile NAME]
 """
@@ -17,7 +22,7 @@ from pipeline import dashboard
 from pipeline import profile as profiles
 from pipeline.console import utf8_output
 from pipeline.links import job_link, markdown_url
-from pipeline.store import latest_scores, read_jsonl
+from pipeline.store import append_jsonl, latest_scores, read_jsonl
 
 SHORTLIST_MIN = 60  # scores at or above this go in the main table
 DECISIONS = {"apply", "maybe", "skip"}
@@ -104,22 +109,40 @@ def main() -> None:
     build(profiles.load(parser.parse_args().profile))
 
 
+def replay(rows: list[dict]) -> dict[str, str]:
+    """The decision per job key after every recorded change; a later line overrides an earlier one."""
+    decisions = {}
+    for row in rows:
+        if row.get("decision") in DECISIONS:
+            decisions[row["key"]] = row["decision"]
+        else:  # "clear"
+            decisions.pop(row["key"], None)
+    return decisions
+
+
 def current_decisions(profile: profiles.Profile) -> dict[str, str]:
+    """The person's decisions, from data/decisions.jsonl. On a profile made before that file existed, the
+    decisions in shortlist.md are carried over into it, once; after that shortlist.md is never read."""
+    if profile.decisions.exists():
+        return replay(read_jsonl(profile.decisions))
     shortlist = profile.shortlist
-    return read_decisions(shortlist.read_text(encoding="utf-8")) if shortlist.exists() else {}
+    found = read_decisions(shortlist.read_text(encoding="utf-8")) if shortlist.exists() else {}
+    profile.decisions.parent.mkdir(parents=True, exist_ok=True)
+    profile.decisions.touch()
+    append_jsonl(profile.decisions, [{"key": k, "decision": d, "from": "shortlist.md"} for k, d in found.items()])
+    return found
 
 
 def build(profile: profiles.Profile, changes: dict[str, str | None] | None = None) -> None:
-    """Rebuild shortlist.md and shortlist.html, keeping the decisions already marked, with `changes` applied
-    (a decision per job key; None clears it)."""
+    """Rebuild shortlist.md and shortlist.html with the person's decisions. `changes` (a decision per job key;
+    None clears it) come from pipeline.decide and are recorded first."""
     decisions = current_decisions(profile)
-    for key, decision in (changes or {}).items():
-        if decision is None:
-            decisions.pop(key, None)
-        else:
-            decisions[key] = decision
-    jobs, scores = read_jsonl(profile.jobs), latest_scores(read_jsonl(profile.scores))
     today = date.today().isoformat()
+    if changes:
+        append_jsonl(profile.decisions, [{"key": key, "decision": decision or "clear", "date": today}
+                                         for key, decision in changes.items()])
+        decisions = replay(read_jsonl(profile.decisions))
+    jobs, scores = read_jsonl(profile.jobs), latest_scores(read_jsonl(profile.scores))
     profile.shortlist.write_text(render(jobs, scores, decisions, today), encoding="utf-8")
     page = profile.shortlist.with_suffix(".html")
     page.write_text(dashboard.render(ranked(jobs, scores), decisions, today, profile.name, SHORTLIST_MIN), encoding="utf-8")

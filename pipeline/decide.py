@@ -1,4 +1,5 @@
-"""Record the person's decisions on shortlisted jobs, then rebuild shortlist.md and shortlist.html.
+"""Record the person's decisions on shortlisted jobs in data/decisions.jsonl, then rebuild shortlist.md and
+shortlist.html. This is the only way a decision is recorded.
 
 The person reads the shortlist page and tells Claude "apply to 2 and 5, maybe 7, skip 3". Claude sends that
 here as job=decision pairs, by the number on the page or by job key:

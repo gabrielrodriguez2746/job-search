@@ -72,7 +72,7 @@ Everything is in the folder you chose, inside a folder with your profile's name:
 | File | What it is |
 |---|---|
 | `shortlist.html` | Your shortlist, to read in a browser |
-| `shortlist.md` | The same list as text, with your decisions |
+| `shortlist.md` | The same list as text, with your decisions (Claude records them when you tell it) |
 | `cv.md` | Your base CV, as read from the file you gave |
 | `criteria.md` | What you're looking for, in plain words. You can edit it. |
 | `applications.md` | Where each application stands |

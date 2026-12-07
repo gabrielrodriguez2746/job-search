@@ -7,8 +7,9 @@ from pathlib import Path
 import pytest
 
 from pipeline import dashboard
+from pipeline import profile as profiles
 from pipeline.decide import parse
-from pipeline.shortlist import ranked, read_decisions, render
+from pipeline.shortlist import build, current_decisions, ranked, read_decisions, render
 
 ROOT = Path(__file__).resolve().parent.parent
 JOBS = [
@@ -69,14 +70,20 @@ def test_page_shows_jobs_safely():
     assert "http" not in page.replace("https://n/1", "").replace("https://t/2", "")  # nothing loaded from elsewhere
 
 
-def test_command_records_decisions_and_rebuilds_both_files(tmp_path):
+def make_profile(tmp_path, shown: dict[str, str]) -> Path:
+    """A profile with JOBS scored and a shortlist.md showing `shown`, from before decisions.jsonl existed."""
     folder = tmp_path / "ana"
     (folder / "data").mkdir(parents=True)
     (folder / "profile.toml").write_text("[filter]\n", encoding="utf-8")
     (folder / "data" / "jobs.jsonl").write_text("".join(json.dumps(j) + "\n" for j in JOBS), encoding="utf-8")
     (folder / "data" / "scores.jsonl").write_text("".join(json.dumps(s) + "\n" for s in SCORES.values()),
                                                   encoding="utf-8")
-    (folder / "shortlist.md").write_text(render(JOBS, SCORES, {"b" * 12: "skip"}, "2026-12-01"), encoding="utf-8")
+    (folder / "shortlist.md").write_text(render(JOBS, SCORES, shown, "2026-12-01"), encoding="utf-8")
+    return folder
+
+
+def test_command_records_decisions_and_rebuilds_both_files(tmp_path):
+    folder = make_profile(tmp_path, {"b" * 12: "skip"})
     env = {**os.environ, "PYTHONIOENCODING": "cp1252", "JOB_PROFILES_DIR": str(tmp_path), "JOB_PROFILE": "ana"}
 
     def decide(*pairs):
@@ -93,3 +100,41 @@ def test_command_records_decisions_and_rebuilds_both_files(tmp_path):
     decisions = read_decisions((folder / "shortlist.md").read_text(encoding="utf-8"))
     assert decisions == {"a" * 12: "apply", "b" * 12: "skip", "c" * 12: "maybe"}  # earlier ones kept
     assert 'class="tag apply">Apply' in (folder / "shortlist.html").read_text(encoding="utf-8")
+    recorded = [json.loads(line) for line in (folder / "data" / "decisions.jsonl").read_text().splitlines()]
+    assert [(r["key"][0], r["decision"]) for r in recorded] == [("b", "skip"), ("a", "apply"), ("c", "maybe")]
+
+    run = decide("3=clear")
+    assert run.returncode == 0
+    assert read_decisions((folder / "shortlist.md").read_text(encoding="utf-8")) == {"a" * 12: "apply",
+                                                                                      "b" * 12: "skip"}
+
+
+def test_a_decision_typed_into_the_shortlist_is_not_kept(tmp_path):
+    folder = make_profile(tmp_path, {"a" * 12: "apply"})
+    profile = profiles.load("ana", base=tmp_path)
+    build(profile)  # carries the old decision over into data/decisions.jsonl
+    edited = render(JOBS, SCORES, {"a" * 12: "skip", "b" * 12: "apply", "c" * 12: "skip"}, "2026-12-02")
+    (folder / "shortlist.md").write_text(edited, encoding="utf-8")
+
+    assert current_decisions(profile) == {"a" * 12: "apply"}
+    build(profile)
+    assert read_decisions((folder / "shortlist.md").read_text(encoding="utf-8")) == {"a" * 12: "apply"}
+    assert 'class="tag skip">' not in (folder / "shortlist.html").read_text(encoding="utf-8")
+
+
+def test_old_decisions_are_carried_over_once(tmp_path):
+    make_profile(tmp_path, {"a" * 12: "apply", "c" * 12: "maybe"})
+    profile = profiles.load("ana", base=tmp_path)
+    assert current_decisions(profile) == {"a" * 12: "apply", "c" * 12: "maybe"}
+    assert current_decisions(profile) == {"a" * 12: "apply", "c" * 12: "maybe"}
+    assert len(profile.decisions.read_text().splitlines()) == 2  # not copied a second time
+
+
+def test_a_profile_with_no_shortlist_starts_with_no_decisions(tmp_path):
+    folder = make_profile(tmp_path, {})
+    (folder / "shortlist.md").unlink()
+    profile = profiles.load("ana", base=tmp_path)
+    assert current_decisions(profile) == {}
+    assert profile.decisions.exists()  # so a shortlist.md written later is never read for decisions
+    (folder / "shortlist.md").write_text(render(JOBS, SCORES, {"b" * 12: "apply"}, "2026-12-02"), encoding="utf-8")
+    assert current_decisions(profile) == {}

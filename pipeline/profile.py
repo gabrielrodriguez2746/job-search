@@ -146,6 +146,10 @@ class Profile:
         return self.data / "scores.jsonl"
 
     @property
+    def decisions(self) -> Path:
+        return self.data / "decisions.jsonl"
+
+    @property
     def raw(self) -> Path:
         return self.data / "raw"
 
