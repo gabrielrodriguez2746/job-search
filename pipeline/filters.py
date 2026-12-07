@@ -23,7 +23,7 @@ def _norm(text: str | None) -> str:
 def job_key(company: str | None, title: str | None) -> str:
     """Stable id for a job across boards: same company + same title = same job."""
     raw = f"{_norm(company)}|{_norm(title)}"
-    return hashlib.sha1(raw.encode()).hexdigest()[:12]
+    return hashlib.sha1(raw.encode(), usedforsecurity=False).hexdigest()[:12]
 
 
 def title_in_scope(title: str | None, rules: Rules) -> bool:
