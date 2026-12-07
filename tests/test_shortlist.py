@@ -48,4 +48,14 @@ def test_only_web_links_reach_the_shortlist():
     assert "javascript:" not in md and "data:" not in md
     assert "| Evil (x) |" in md  # no link at all, and brackets can't open one
     assert "[Data](https://b.example/job%281%29)" in md
-    assert read_decisions(render(jobs, SCORES, {"bbbbbbbbbbbb": "skip"}, "2026-11-09")) == {"bbbbbbbbbbbb": "skip"}
+    both = {"aaaaaaaaaaaa": "maybe", "bbbbbbbbbbbb": "skip"}  # with and without a link
+    assert read_decisions(render(jobs, SCORES, both, "2026-11-09")) == both
+
+
+def test_job_text_cant_add_html_to_the_shortlist():
+    jobs = [{"key": "aaaaaaaaaaaa", "title": 'Lead <img src="https://t.example/p.png">', "job_url": "https://a",
+             "company": "<a href=javascript:x()>Acme</a>"}]
+    scores = {"aaaaaaaaaaaa": {**SCORES["aaaaaaaaaaaa"], "why": "R&D <script>x()</script>"}}
+    md = render(jobs, scores, {}, "2026-11-09")
+    assert "<img" not in md and "<a " not in md and "<script" not in md
+    assert "Lead &lt;img" in md and "R&amp;D" in md

@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import re
 from datetime import date
+from html import escape
 
 from pipeline import dashboard
 from pipeline import profile as profiles
@@ -35,7 +36,8 @@ def read_decisions(markdown: str) -> dict[str, str]:
 
 
 def _cell(text: str | None) -> str:
-    return re.sub(r"\s+", " ", text or "").replace("|", "/").strip()
+    """One table cell: on one line, no "|", and no raw HTML, since Markdown previews would render it."""
+    return escape(re.sub(r"\s+", " ", text or "").replace("|", "/").strip(), quote=False)
 
 
 def _company(job: dict) -> str:
