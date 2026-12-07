@@ -1,6 +1,6 @@
 # Security audit plan: job-search plugin
 
-Scope: everything changed since `5d4048a`. That covers the Workday source, the launcher and `check`, the plugin and skills, the shortlist page and `decide`, the build, and the GitHub copy. It also covers the parts those changes lean on.
+Scope: everything changed since the plugin's earlier private version (in a repo that is no longer used). That covers the Workday source, the launcher and `check`, the plugin and skills, the shortlist page and `decide`, the build, and the GitHub copy. It also covers the parts those changes lean on.
 
 This is a plan only; nothing below has been run yet. The code review on 2026-12-06 already raised three security points, and they are folded in here: the unpinned uv download, unpinned pip installs, and unchecked links in `shortlist.md`.
 

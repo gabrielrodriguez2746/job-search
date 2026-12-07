@@ -1,12 +1,13 @@
 # Security audit report: job-search plugin
 
 Date: 2026-12-07.
-Scope: the whole repo at `74fd029`; fixes checked at `10c2798`, following [security-audit-plan.md](security-audit-plan.md).
+Scope: the whole repo at `d9d8c2e`; fixes checked at `2b4393b`, following [security-audit-plan.md](security-audit-plan.md).
 
 **Verdict: not ready to go public yet.** The two high findings and the medium code finding are fixed in the code (H1, H2, M1; see each one below). What still stands before going public:
 - the live red-team test of H1, in Claude Code and in Cowork;
 - M2 (protect `main` once public) and M3 (a short list of websites in the README);
-- a first name of a tester appears in the git history (the first version of `security-audit-plan.md`, since removed). Removing it means rewriting history; that is the owner's call.
+
+The tester's first name, found in the first version of `security-audit-plan.md`, was removed from the whole git history on 2026-12-07, before the repo went public. Commit ids before that date no longer exist.
 
 ## Findings
 
