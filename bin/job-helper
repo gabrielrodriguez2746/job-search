@@ -80,7 +80,11 @@ get_uv() {
                 "$scratch/uv.tar.gz"; then
             rm -rf "$scratch"; return 1
         fi
-        if [ "$(checksum "$scratch/uv.tar.gz")" != "$sum" ]; then
+        if ! got=$(checksum "$scratch/uv.tar.gz") || [ -z "$got" ]; then
+            say "this computer has no way to check the downloaded uv (sha256sum, shasum or python3)"
+            rm -rf "$scratch"; return 1
+        fi
+        if [ "$got" != "$sum" ]; then
             say "the downloaded uv doesn't match its published checksum; not using it"
             rm -rf "$scratch"; return 1
         fi
@@ -93,21 +97,27 @@ get_uv() {
     echo "$dir/uv"
 }
 
-make_venv() {
-    mkdir -p "$HOME_DIR"
-    rm -rf "$VENV"
-    if PYTHON=$(find_python) && "$PYTHON" -m venv "$VENV" >/dev/null 2>&1; then
-        say "setting up Python libraries (first run only, about a minute)"
-    else
-        rm -rf "$VENV"
-        say "getting Python with uv (first run only, a few minutes)"
-        UV=$(get_uv) || return 1
-        UV_PYTHON_INSTALL_DIR=$HOME_DIR/python "$UV" venv --quiet --seed --python 3.12 "$VENV" || return 1
-    fi
-    # set -e is off inside "if !", so each step says when it failed
+install_libraries() {
     "$VENV/bin/python" -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary :all: \
         -r "$LOCK" || return 1
     checksum "$LOCK" > "$STAMP"
+}
+
+# The computer's own Python when it is 3.11 or newer and the locked libraries install on it; otherwise
+# Python 3.12 through uv. Each step returns 1 when it fails (set -e is off inside "if !").
+make_venv() {
+    mkdir -p "$HOME_DIR"
+    rm -rf "$VENV" "$HOME_DIR/uv"  # uv/ is an unpinned uv left by older versions of this launcher
+    if PYTHON=$(find_python) && "$PYTHON" -m venv "$VENV" >/dev/null 2>&1; then
+        say "setting up Python libraries (first run only, about a minute)"
+        if install_libraries; then return 0; fi
+        say "the libraries don't install on $("$PYTHON" --version 2>&1); trying Python 3.12 instead"
+    fi
+    rm -rf "$VENV"
+    say "getting Python with uv (first run only, a few minutes)"
+    UV=$(get_uv) || return 1
+    UV_PYTHON_INSTALL_DIR=$HOME_DIR/python "$UV" venv --quiet --seed --python 3.12 "$VENV" || return 1
+    install_libraries
 }
 
 command=$1
@@ -120,8 +130,9 @@ esac
 if [ ! -x "$VENV/bin/python" ] || [ ! -f "$STAMP" ] || [ "$(cat "$STAMP")" != "$(checksum "$LOCK")" ]; then
     if ! (make_venv) >&2; then
         rm -rf "$VENV"
-        say "couldn't download Python or its libraries. If this runs in Claude's sandbox, open Settings →"
-        say "Capabilities, turn on internet use and choose Any website under Allowed websites, then try again."
+        say "couldn't set up Python or its libraries; the lines above say why. If they mention a download"
+        say "or connection and this runs in Claude's sandbox, open Settings → Capabilities, turn on internet use"
+        say "and choose Any website under Allowed websites, then try again."
         exit 1
     fi
 fi
