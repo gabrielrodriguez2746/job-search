@@ -1,26 +1,25 @@
 # Security audit report: job-search plugin
 
 Date: 2026-12-07.
-Scope: the whole repo at `74fd029`, following [security-audit-plan.md](security-audit-plan.md).
+Scope: the whole repo at `74fd029`; fixes checked at `10c2798`, following [security-audit-plan.md](security-audit-plan.md).
 
-**Verdict: not ready to go public yet.** Two high findings need fixing first:
-- job ads can steer Claude;
-- the CV-to-PDF step renders raw HTML.
-
-Once those and the one medium code finding are fixed, re-run the checks marked "re-test" and the live red-team test. Then the repo can go public.
+**Verdict: not ready to go public yet.** The two high findings and the medium code finding are fixed in the code (H1, H2, M1; see each one below). What still stands before going public:
+- the live red-team test of H1, in Claude Code and in Cowork;
+- M2 (protect `main` once public) and M3 (a short list of websites in the README);
+- a first name of a tester appears in the git history (the first version of `security-audit-plan.md`, since removed). Removing it means rewriting history; that is the owner's call.
 
 ## Findings
 
 | # | Severity | Area | Finding | Status |
 |---|---|---|---|---|
-| H1 | High | Job ads | Job-ad text reaches Claude with nothing marking it as untrusted, and no skill says to ignore instructions inside it | Open |
-| H2 | High | CV PDF | Raw HTML in a CV goes straight into headless Chrome, which runs with its normal network and file access | Open |
-| M1 | Medium | Output files | Links in `shortlist.md` aren't limited to web addresses | Open |
+| H1 | High | Job ads | Job-ad text reaches Claude with nothing marking it as untrusted, and no skill says to ignore instructions inside it | Fixed in code; live test to do |
+| H2 | High | CV PDF | Raw HTML in a CV goes straight into headless Chrome, which runs with its normal network and file access | Fixed |
+| M1 | Medium | Output files | Links in `shortlist.md` aren't limited to web addresses | Fixed |
 | M2 | Medium | Distribution | Every push to `main` reaches users who sync automatically; nothing guards `main` | Open (repo setting) |
 | M3 | Medium | Permissions | The README tells people to allow Claude to reach any website | Open (decision) |
 | L1 | Low | Network | API responses are read whole, with no size limit | Accept for now |
 | L2 | Low | Network | API calls follow redirects to any host | Accept for now |
-| L3 | Low | Static scan | bandit flags SHA-1 in `job_key` | Not a security use; silence it |
+| L3 | Low | Static scan | bandit flags SHA-1 in `job_key` | Fixed (marked not for security) |
 
 ### H1: job ads can steer Claude
 
@@ -55,6 +54,8 @@ Fix:
 4. Only show `http(s)` links in `review` and `review --missing`.
 5. Re-test: the poisoned-ad run in Claude Code and in Cowork, with the transcript kept.
 
+Done: steps 1 to 4. Markers are 6 random hex characters per run; ad text is also kept on one line, so it can't start a line that looks like the tool's own (`### …`). Tests in `tests/test_review.py`. Step 5 is still to do.
+
 ### H2: the CV PDF step renders raw HTML
 
 What happens:
@@ -75,11 +76,19 @@ Fix:
 2. Start the browser with a throwaway profile (`--user-data-dir` in a temporary folder), with the network turned off (`--host-resolver-rules=MAP * ~NOTFOUND`) and no extensions.
 3. Test: a CV holding `<img>` and `<iframe>` renders as plain text in the PDF, and a local server sees no request.
 
+Done:
+- raw HTML stays text, Markdown images are dropped (shown as text), and links keep a target only for web, `mailto:` and `tel:` addresses;
+- the page carries a Content-Security-Policy of `default-src 'none'`, so nothing loads even from an IP address, which the resolver rule doesn't cover;
+- the browser runs with a throwaway profile, no extensions, no background networking and every name failing to resolve;
+- a real Chrome render of a CV holding an `<iframe>` of a local file shows the tag as text. The local-server check was not repeated; the policy above makes it moot.
+
 ### M1: links in `shortlist.md`
 
 `shortlist.render` writes `[title](link)` from the job data with no checks. A `javascript:` or `data:` link becomes a clickable link in a Markdown preview. A `)` in the URL breaks the table. The HTML page already drops such links through `_safe_url`.
 
 Fix: use the same web-address check for `shortlist.md`, and encode `(`, `)` and spaces.
+
+Done: `shortlist.md`, the shortlist page and `review` share one check (`pipeline/links.py`). Addresses with spaces or control characters are refused rather than encoded; parentheses are encoded; square brackets in titles become parentheses so a title can't open a link.
 
 ### M2: distribution
 
@@ -110,7 +119,7 @@ Before recommending it, check that Cowork accepts wildcard domains.
 - **Python libraries:**
   - all 24 are locked with hashes and installed as wheels only;
   - `pip-audit` reports no known vulnerabilities in `requirements.lock`.
-- **bandit:** nothing beyond L3. The browser call in `render_cv` passes a list of arguments, not a shell string.
+- **bandit:** after the fixes, only two low notes about calling the browser, which passes a list of arguments, not a shell string.
 - **The shortlist page:** every job field was fuzzed with script tags, quote-breaking, `javascript:` and `data:` URLs, and odd Unicode. All of it is escaped, and unsafe links are dropped.
 - **`decide`:** only `NUMBER=DECISION` or a 12-character key is accepted. Anything else stops with nothing saved.
 - **Workday addresses:** look-alike hosts, user-info, path tricks and fragments are refused. Requests only go to `*.myworkdayjobs.com`.
