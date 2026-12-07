@@ -2,11 +2,16 @@
 
 Usage: python -m pipeline.render_cv profiles/<name>/applications/<dir>/cv.md [more.md ...]
 Writes the PDF next to each source file. Set CV_BROWSER to a browser's path to choose one yourself.
+
+A tailored CV is written from a job ad, so its text is treated as untrusted: raw HTML is shown as plain text,
+images are dropped, links other than web, mailto and tel addresses lose their target, and the page forbids
+loading anything. The browser runs with a throwaway profile, no extensions and no name lookups.
 """
 
 from __future__ import annotations
 
 import argparse
+import html
 import os
 import platform
 import shutil
@@ -16,8 +21,10 @@ from pathlib import Path
 from typing import Callable, Mapping
 
 import markdown
+from markdown.treeprocessors import Treeprocessor
 
 from pipeline.console import utf8_output
+from pipeline.links import web_url
 
 
 def browser_candidates(system: str, env: Mapping[str, str]) -> list[Path]:
@@ -84,12 +91,43 @@ def normalise(md_text: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+class _LinksOnly(Treeprocessor):
+    def run(self, root):
+        for a in root.iter("a"):
+            href = a.get("href", "")
+            if not (web_url(href) or href.lower().startswith(("mailto:", "tel:"))):
+                a.attrib.pop("href", None)
+
+
+class _NoHtmlNoImages(markdown.Extension):
+    """Python-Markdown passes raw HTML through by default; here it stays text, and images are dropped."""
+
+    def extendMarkdown(self, md):
+        md.preprocessors.deregister("html_block")
+        for name in ("html", "image_link", "image_reference", "short_image_ref"):
+            md.inlinePatterns.deregister(name)
+        md.treeprocessors.register(_LinksOnly(md), "links_only", 1)
+
+
+# Nothing may load: no images, frames, scripts, fonts or fetches; only the inline style below.
+CSP = "default-src 'none'; style-src 'unsafe-inline'"
+
+
 def to_html(md_text: str, title: str) -> str:
-    body = markdown.markdown(normalise(md_text))
+    body = markdown.markdown(normalise(md_text), extensions=[_NoHtmlNoImages()])
     return (
-        f"<!doctype html><html><head><meta charset='utf-8'><title>{title}</title>"
+        f"<!doctype html><html><head><meta charset='utf-8'>"
+        f"<meta http-equiv='Content-Security-Policy' content=\"{CSP}\"><title>{html.escape(title)}</title>"
         f"<style>{CSS}</style></head><body>{body}</body></html>"
     )
+
+
+def browser_command(browser: Path, profile: Path, out: Path, page: Path) -> list[str]:
+    """Headless print to PDF with a throwaway profile, no extensions and every host name failing to resolve."""
+    return [str(browser), "--headless", "--disable-gpu", "--no-pdf-header-footer",
+            f"--user-data-dir={profile}", "--disable-extensions", "--no-first-run", "--no-default-browser-check",
+            "--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND",
+            f"--print-to-pdf={out}", page.as_uri()]
 
 
 def render(source: Path, browser: Path | None = None) -> Path:
@@ -100,11 +138,9 @@ def render(source: Path, browser: Path | None = None) -> Path:
         tmp.write(html)
     page = Path(tmp.name)
     try:
-        subprocess.run(
-            [str(browser or find_browser()), "--headless", "--disable-gpu", "--no-pdf-header-footer",
-             f"--print-to-pdf={out}", page.as_uri()],
-            check=True, capture_output=True,
-        )
+        with tempfile.TemporaryDirectory(prefix="cv-browser-") as profile:
+            subprocess.run(browser_command(browser or find_browser(), Path(profile), out, page),
+                           check=True, capture_output=True)
     finally:
         page.unlink(missing_ok=True)
     return out
