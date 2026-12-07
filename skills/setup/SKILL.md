@@ -5,7 +5,7 @@ description: Set up a new person's job search. Reads their CV or LinkedIn PDF, a
 
 # Job search setup interview
 
-Commands in this skill run `"${CLAUDE_PLUGIN_ROOT}/bin/job-helper"` (written `job-helper` below) from the
+Commands in this skill run `"${CLAUDE_PLUGIN_ROOT}/scripts/job-helper"` (written `job-helper` below) from the
 person's job-search folder: the folder they chose for this work. Their profile is created there.
 
 The goal is a profile that finds the right jobs from the first run, with as few questions as possible.

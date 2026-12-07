@@ -38,7 +38,7 @@ Job descriptions go straight into Claude's context during `review`, `add-job` an
 - Check that `review` output marks where each untrusted description starts and ends, so Claude can tell it apart from the tool's own text.
 - Check that `apply` never puts text from the job ad into the cover note verbatim, beyond the job's own wording of skills.
 
-### 2. Supply chain and the launcher (`bin/job-helper`)
+### 2. Supply chain and the launcher (`scripts/job-helper`)
 
 - Pin the uv version and verify its sha256 before extracting (review finding).
 - Install with `pip --require-hashes` from a hash-locked requirements file. Check how many packages that pulls in through jobspy: list them with `pip install --dry-run --report`.
@@ -83,7 +83,7 @@ Job descriptions go straight into Claude's context during `review`, `add-job` an
 
 ## How to run it
 
-1. Static pass (about half a day): read the areas above. Run `bandit -r pipeline tools`, `shellcheck bin/job-helper`, and `pip-audit -r requirements.txt`.
+1. Static pass (about half a day): read the areas above. Run `bandit -r pipeline tools`, `shellcheck scripts/job-helper`, and `pip-audit -r requirements.txt`.
 2. Fuzz and unit tests (half a day): HTML and Markdown escaping, `api_base`, `decide` parsing, and the tar extraction. Add the cases as tests.
 3. Red-team prompt injection (half a day): the job ads from area 1, run through the real skills in Cowork and in Claude Code, with a transcript kept for each.
 4. Leak check (an hour): the deny-list scan on the zip and the GitHub copy, plus `git log --format='%an %ae'` on the copy.

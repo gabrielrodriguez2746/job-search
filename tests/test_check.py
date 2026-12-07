@@ -64,7 +64,7 @@ def test_one_site_down_still_lets_the_search_run(folder):
 
 def run_launcher(*args, home):
     env = {**os.environ, "JOB_HELPER_HOME": str(home)}
-    return subprocess.run(["sh", str(ROOT / "bin" / "job-helper"), *args], env=env, capture_output=True, text=True)
+    return subprocess.run(["sh", str(ROOT / "scripts" / "job-helper"), *args], env=env, capture_output=True, text=True)
 
 
 def test_launcher_refuses_unknown_commands_before_any_setup(tmp_path):

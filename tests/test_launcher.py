@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-LAUNCHER = (ROOT / "bin" / "job-helper").read_text(encoding="utf-8")
+LAUNCHER = (ROOT / "scripts" / "job-helper").read_text(encoding="utf-8")
 
 
 def pins(text: str) -> dict[str, set[str]]:
@@ -66,7 +66,7 @@ def machine(tmp_path):
     def run(curl_mode="junk"):
         env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path), "JOB_HELPER_HOME": str(home),
                "CURL_MODE": curl_mode}
-        return subprocess.run([str(ROOT / "bin" / "job-helper"), "check"], env=env, cwd=tmp_path,
+        return subprocess.run([str(ROOT / "scripts" / "job-helper"), "check"], env=env, cwd=tmp_path,
                               capture_output=True, text=True, timeout=60)
     return bin_dir, home, run
 

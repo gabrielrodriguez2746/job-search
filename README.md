@@ -94,7 +94,7 @@ Write **"Check that the job search works"**. Claude checks two things: that it c
 
 ## For developers
 
-The plugin is in `.claude-plugin/plugin.json`. The four skills are in `skills/`. The skills call `bin/job-helper`, a small launcher that sets up Python 3.11 or later in `~/.job-helper` the first time it runs. If the computer has no Python, the launcher fetches a standalone one through uv. After that, it runs the Python package in `pipeline/`.
+The plugin is in `.claude-plugin/plugin.json`. The four skills are in `skills/`. The skills call `scripts/job-helper`, a small launcher that sets up Python 3.11 or later in `~/.job-helper` the first time it runs. If the computer has no Python, the launcher fetches a standalone one through uv. After that, it runs the Python package in `pipeline/`.
 
 Run the tests:
 

@@ -5,7 +5,7 @@ description: Run a round of the job search - collect new jobs from LinkedIn, Ind
 
 # Find and score new jobs
 
-Commands run `"${CLAUDE_PLUGIN_ROOT}/bin/job-helper"` (written `job-helper` below) from the person's
+Commands run `"${CLAUDE_PLUGIN_ROOT}/scripts/job-helper"` (written `job-helper` below) from the person's
 job-search folder, the one holding their profile folder. If there is more than one profile there, add
 `--profile <name>` to every command. If there is none, run the setup skill first.
 

@@ -5,7 +5,7 @@ description: Add a job the person found themselves (a link, a pasted job ad, a j
 
 # Add a job by hand
 
-Commands run `"${CLAUDE_PLUGIN_ROOT}/bin/job-helper"` (written `job-helper` below) from the person's
+Commands run `"${CLAUDE_PLUGIN_ROOT}/scripts/job-helper"` (written `job-helper` below) from the person's
 job-search folder. With more than one profile there, add `--profile <name>`.
 
 1. Get the full job text: open the link (browser or web fetch), or use the text they pasted. If the page

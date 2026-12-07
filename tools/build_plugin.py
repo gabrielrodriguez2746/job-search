@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
 NAME = "job-search"
-INCLUDE = [".claude-plugin", "bin", "pipeline", "skills", "examples", "requirements.txt", "requirements.lock", "README.md", "LICENSE"]
+INCLUDE = [".claude-plugin", "scripts", "pipeline", "skills", "examples", "requirements.txt", "requirements.lock", "README.md", "LICENSE"]
 SKIP = {"__pycache__", ".DS_Store"}
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 
@@ -56,7 +56,7 @@ def main() -> None:
     for path in paths:
         destination = target / path.relative_to(ROOT)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(path, destination)  # keeps bin/job-helper executable
+        shutil.copy2(path, destination)  # keeps scripts/job-helper executable
     archive = DIST / f"{NAME}.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
         for path in paths:

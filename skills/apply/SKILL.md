@@ -5,7 +5,7 @@ description: Prepare an application for a job on the person's shortlist - a CV t
 
 # Prepare an application
 
-Commands run `"${CLAUDE_PLUGIN_ROOT}/bin/job-helper"` (written `job-helper` below) from the person's
+Commands run `"${CLAUDE_PLUGIN_ROOT}/scripts/job-helper"` (written `job-helper` below) from the person's
 job-search folder. Their profile folder holds `cv.md` (their base CV), `criteria.md`, `shortlist.md` and,
 once they apply to something, `applications.md` and `applications/`.
 

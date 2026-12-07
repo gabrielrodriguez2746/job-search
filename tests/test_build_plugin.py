@@ -10,7 +10,9 @@ spec.loader.exec_module(build)
 def test_the_package_holds_no_personal_files():
     paths = [p.relative_to(ROOT) for p in build.files()]
     assert not [p for p in paths if p.parts[0] in {"profiles", "tests", "docs", ".venv", "dist"}]
-    assert Path("bin/job-helper") in paths and Path(".claude-plugin/plugin.json") in paths
+    assert Path("scripts/job-helper") in paths and Path(".claude-plugin/plugin.json") in paths
+    # claude.ai refuses an uploaded plugin with a top-level bin/ folder (it would be added to PATH)
+    assert not any(p.parts[0] == "bin" for p in paths)
     assert build.problems(build.files()) == []
 
 
