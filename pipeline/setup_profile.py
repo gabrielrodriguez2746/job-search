@@ -301,6 +301,9 @@ def create(answers: dict, base: Path) -> Path:
     tomllib.loads(written["profile.toml"])  # a bug here must not leave a half-made folder
     folder.mkdir(parents=True)
     (folder / "data").mkdir()
+    # Decisions are recorded only by pipeline.decide; an empty record from the start means a shortlist.md
+    # written before the first rebuild is never read for decisions.
+    (folder / "data" / "decisions.jsonl").touch()
     for filename, text in written.items():
         (folder / filename).write_text(text, encoding="utf-8")
     profiles.load(answers["name"], base=base).rules  # compiles every pattern

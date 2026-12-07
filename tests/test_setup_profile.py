@@ -84,6 +84,7 @@ def test_words_become_whole_word_patterns():
 def test_created_profile_loads_and_filters(tmp_path):
     folder = create(ANSWERS, tmp_path)
     assert sorted(p.name for p in folder.iterdir()) == ["companies.toml", "criteria.md", "data", "profile.toml"]
+    assert (folder / "data" / "decisions.jsonl").read_text() == ""
     profile = profiles.load("ana", base=tmp_path)
     rules = profile.rules
     assert in_scope("Senior Brand Manager", "", rules)

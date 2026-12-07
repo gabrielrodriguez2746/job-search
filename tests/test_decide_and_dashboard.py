@@ -109,6 +109,23 @@ def test_command_records_decisions_and_rebuilds_both_files(tmp_path):
                                                                                       "b" * 12: "skip"}
 
 
+def test_first_decision_on_a_profile_with_no_record_yet(tmp_path):
+    folder = make_profile(tmp_path, {})
+    (folder / "shortlist.md").unlink()
+    profile = profiles.load("ana", base=tmp_path)
+    build(profile, {"a" * 12: "apply"})
+    recorded = [json.loads(line) for line in profile.decisions.read_text().splitlines()]
+    assert [(r["key"], r["decision"]) for r in recorded] == [("a" * 12, "apply")]
+    assert read_decisions((folder / "shortlist.md").read_text(encoding="utf-8")) == {"a" * 12: "apply"}
+
+
+def test_only_clear_removes_a_decision(tmp_path):
+    from pipeline.shortlist import replay
+    rows = [{"key": "k", "decision": "apply"}, {"key": "k", "decision": "Apply"}, {"key": "j", "decision": "skip"},
+            {"key": "j", "decision": "clear"}]
+    assert replay(rows) == {"k": "apply"}
+
+
 def test_a_decision_typed_into_the_shortlist_is_not_kept(tmp_path):
     folder = make_profile(tmp_path, {"a" * 12: "apply"})
     profile = profiles.load("ana", base=tmp_path)

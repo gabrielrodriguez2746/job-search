@@ -115,14 +115,15 @@ def replay(rows: list[dict]) -> dict[str, str]:
     for row in rows:
         if row.get("decision") in DECISIONS:
             decisions[row["key"]] = row["decision"]
-        else:  # "clear"
+        elif row.get("decision") == "clear":
             decisions.pop(row["key"], None)
     return decisions
 
 
 def current_decisions(profile: profiles.Profile) -> dict[str, str]:
-    """The person's decisions, from data/decisions.jsonl. On a profile made before that file existed, the
-    decisions in shortlist.md are carried over into it, once; after that shortlist.md is never read."""
+    """The person's decisions, from data/decisions.jsonl. Setup creates that file empty. On a profile made
+    before it existed, the decisions in shortlist.md are carried over into it, once; after that shortlist.md is
+    never read."""
     if profile.decisions.exists():
         return replay(read_jsonl(profile.decisions))
     shortlist = profile.shortlist
