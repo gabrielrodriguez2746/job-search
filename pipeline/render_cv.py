@@ -22,6 +22,7 @@ from typing import Callable, Mapping
 
 import markdown
 from markdown.treeprocessors import Treeprocessor
+from markdown.util import AMP_SUBSTITUTE
 
 from pipeline.console import utf8_output
 from pipeline.links import web_url
@@ -92,9 +93,12 @@ def normalise(md_text: str) -> str:
 
 
 class _LinksOnly(Treeprocessor):
+    """Runs after Markdown has restored escaped characters. Email links are stored as character entities
+    (written with a placeholder for "&") until the page is written out, so they are decoded before the check."""
+
     def run(self, root):
         for a in root.iter("a"):
-            href = a.get("href", "")
+            href = html.unescape(a.get("href", "").replace(AMP_SUBSTITUTE, "&"))
             if not (web_url(href) or href.lower().startswith(("mailto:", "tel:"))):
                 a.attrib.pop("href", None)
 
@@ -106,7 +110,7 @@ class _NoHtmlNoImages(markdown.Extension):
         md.preprocessors.deregister("html_block")
         for name in ("html", "image_link", "image_reference", "short_image_ref"):
             md.inlinePatterns.deregister(name)
-        md.treeprocessors.register(_LinksOnly(md), "links_only", 1)
+        md.treeprocessors.register(_LinksOnly(md), "links_only", -1)  # after "unescape" (0)
 
 
 # Nothing may load: no images, frames, scripts, fonts or fetches; only the inline style below.
@@ -138,7 +142,8 @@ def render(source: Path, browser: Path | None = None) -> Path:
         tmp.write(html)
     page = Path(tmp.name)
     try:
-        with tempfile.TemporaryDirectory(prefix="cv-browser-") as profile:
+        # On Windows the browser's helper processes can still hold files here for a moment after it exits.
+        with tempfile.TemporaryDirectory(prefix="cv-browser-", ignore_cleanup_errors=True) as profile:
             subprocess.run(browser_command(browser or find_browser(), Path(profile), out, page),
                            check=True, capture_output=True)
     finally:

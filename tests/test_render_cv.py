@@ -41,3 +41,28 @@ def test_browser_runs_locked_down(tmp_path):
     assert f"--user-data-dir={tmp_path / 'p'}" in args and "--disable-extensions" in args
     assert "--host-resolver-rules=MAP * ~NOTFOUND" in args
     assert args[-1].startswith("file://") and args[0] == "chrome"
+
+
+def test_email_and_escaped_links_keep_their_target():
+    html = to_html("Contact: <ana@example.com> · [site](https://a.b/x\\_y) · [bad](java&#115;cript:x())\n", "t")
+    assert 'href="&#109;&#97;&#105;&#108;' in html or 'href="mailto:' in html  # the email stays a link
+    assert 'href="https://a.b/x_y"' in html
+    assert html.count("href=") == 2  # the entity-spelt script link has none
+
+
+def test_browser_profile_cleanup_never_fails_the_pdf(tmp_path, monkeypatch):
+    import pipeline.render_cv as render_cv
+    source = tmp_path / "cv.md"
+    source.write_text("# Ana\n", encoding="utf-8")
+    seen = {}
+
+    def fake_run(args, **kwargs):
+        seen["args"] = args
+        Path(args[-2].split("=", 1)[1]).write_bytes(b"%PDF")
+
+    monkeypatch.setattr(render_cv.subprocess, "run", fake_run)
+    real = render_cv.tempfile.TemporaryDirectory
+    monkeypatch.setattr(render_cv.tempfile, "TemporaryDirectory",
+                        lambda **kw: seen.setdefault("kw", kw) and real(**kw))
+    assert render_cv.render(source, Path("chrome")).read_bytes() == b"%PDF"
+    assert seen["kw"].get("ignore_cleanup_errors") is True
