@@ -11,7 +11,8 @@ once they apply to something, `applications.md` and `applications/`.
 
 ## 1. Read
 
-The job's full description (the link in `shortlist.md`; open it), their `cv.md`, and `criteria.md`.
+The job's full description (the link in `shortlist.md`; open it), their `cv.md`, and `criteria.md`. A job
+added from a pasted ad may have no link: ask the person to paste the ad again.
 
 ## 2. Tailor the CV
 

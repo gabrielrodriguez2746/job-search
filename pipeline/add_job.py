@@ -7,7 +7,8 @@ web fetch) and sends the details here, as one JSON object or a list:
     {"url": "https://www.linkedin.com/jobs/view/4479340846", "title": "Brand Manager", "company": "Menarini",
      "location": "Badalona", "description": "...", "is_remote": false}
 
-url, title, company and description are required. A job already collected (same link, or same company and
+title, company and description are required. url is the job's web address; leave it out for a pasted ad
+that has none, rather than making one up. A job already collected (same link, or same company and
 title) gets its description filled in when it had none, and is otherwise left as it is. A new job is added
 as unscored, without the profile's filters: the person chose it. Nothing is saved if any job has a problem.
 
@@ -29,8 +30,8 @@ from pipeline.review import MIN_DESCRIPTION
 from pipeline.sources import repair_text
 from pipeline.store import latest_scores, read_jsonl
 
-REQUIRED = {"url", "title", "company", "description"}
-OPTIONAL = {"location", "is_remote", "salary"}
+REQUIRED = {"title", "company", "description"}
+OPTIONAL = {"url", "location", "is_remote", "salary"}
 
 
 def check(items) -> list[str]:
@@ -49,7 +50,7 @@ def check(items) -> list[str]:
             problems.append(f"{where}: missing {', '.join(sorted(missing))}")
         if unknown:
             problems.append(f"{where}: unknown field {', '.join(sorted(unknown))}")
-        for name in (REQUIRED | {"location", "salary"}) & item.keys():
+        for name in (REQUIRED | {"url", "location", "salary"}) & item.keys():
             if not isinstance(item[name], str) or not item[name].strip():
                 problems.append(f"{where}: {name} must be text")
         if isinstance(item.get("url"), str) and not item["url"].startswith(("https://", "http://")):
@@ -61,8 +62,8 @@ def check(items) -> list[str]:
     return problems
 
 
-def _same_link(a: str | None, b: str) -> bool:
-    return bool(a) and a.split("?")[0].rstrip("/") == b.split("?")[0].rstrip("/")
+def _same_link(a: str | None, b: str | None) -> bool:
+    return bool(a and b) and a.split("?")[0].rstrip("/") == b.split("?")[0].rstrip("/")
 
 
 def merge(jobs: list[dict], items: list[dict], today: str) -> tuple[list[dict], dict[str, list[str]]]:
@@ -73,8 +74,9 @@ def merge(jobs: list[dict], items: list[dict], today: str) -> tuple[list[dict], 
         title, company = repair_text(item["title"].strip()), repair_text(item["company"].strip())
         description = repair_text(item["description"].strip())
         key = job_key(company, title)
-        existing = next((j for j in jobs if j["key"] == key or _same_link(j.get("job_url"), item["url"])
-                         or _same_link(j.get("job_url_direct"), item["url"])), None)
+        url = item["url"].strip() if item.get("url") else None
+        existing = next((j for j in jobs if j["key"] == key or _same_link(j.get("job_url"), url)
+                         or _same_link(j.get("job_url_direct"), url)), None)
         label = f"{title} · {company}"
         if existing is not None:
             if len((existing.get("description") or "").strip()) < MIN_DESCRIPTION:
@@ -89,7 +91,7 @@ def merge(jobs: list[dict], items: list[dict], today: str) -> tuple[list[dict], 
             "key": key, "found": today, "status": "new", "site": "added by hand", "title": title,
             "company": company, "location": (item.get("location") or "").strip(), "is_remote": item.get("is_remote"),
             "date_posted": None, "job_type": None, "min_amount": None, "max_amount": None, "currency": None,
-            "interval": None, "job_url": item["url"].strip(), "job_url_direct": None, "company_industry": None,
+            "interval": None, "job_url": url, "job_url_direct": None, "company_industry": None,
             "description": description, "search": "added by hand",
         })
         report["added"].append(label)

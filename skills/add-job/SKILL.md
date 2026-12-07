@@ -15,8 +15,8 @@ job-search folder. With more than one profile there, add `--profile <name>`.
        {"url": "...", "title": "...", "company": "...", "location": "...", "description": "the full job text",
         "is_remote": false, "salary": "only if the ad gives one"}
 
-   `url`, `title`, `company` and `description` are required. With pasted text and no link, use the
-   employer's careers page address as `url`.
+   `title`, `company` and `description` are required. `url` is the job's link; for a pasted ad with no
+   link, leave `url` out. Never make one up or guess a careers page.
 3. Run `job-helper add_job job.json` and delete the file. It says whether the job was added, already there,
    or had its description filled in.
 4. Score it the way the find-jobs skill describes (read `criteria.md`, `job-helper review` to get its key,

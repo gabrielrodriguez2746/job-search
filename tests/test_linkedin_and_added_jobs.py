@@ -83,7 +83,8 @@ JOB = {"url": "https://www.linkedin.com/jobs/view/123?trk=x", "title": "Brand Ma
 
 @pytest.mark.parametrize("bad, problem", [
     ({**JOB, "description": "Short teaser."}, "too short"),
-    ({k: v for k, v in JOB.items() if k != "url"}, "missing url"),
+    ({k: v for k, v in JOB.items() if k != "company"}, "missing company"),
+    ({**JOB, "url": ""}, "url must be text"),
     ({**JOB, "url": "linkedin.com/jobs/1"}, "web address"),
     ({**JOB, "remote": True}, "unknown field remote"),
     ([], "one job object"),
@@ -105,6 +106,15 @@ def test_merge_fills_a_cut_off_description_and_adds_new_jobs():
     added = jobs[2]
     assert added["site"] == "added by hand" and added["description"].startswith("Salary: 80k\n")
     assert len(added["key"]) == 12 and added["found"] == "2026-12-05"
+
+
+def test_a_pasted_ad_with_no_link_is_added_without_one():
+    pasted = {k: v for k, v in JOB.items() if k != "url"}
+    assert check(pasted) == []
+    collected = [{"key": "k9", "title": "Other", "company": "Y", "description": LONG, "job_url": None}]
+    jobs, report = merge(collected, [pasted], "2026-12-07")
+    assert report["added"] == ["Brand Manager · Menarini"]  # a job with no link never matches another by link
+    assert jobs[1]["job_url"] is None and jobs[1]["job_url_direct"] is None
 
 
 def test_command_fills_and_asks_for_a_rescore(tmp_path):
