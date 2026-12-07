@@ -18,7 +18,7 @@ This is a plan only; nothing below has been run yet. The code review on 2026-12-
 | **Job ads**, from any employer, recruiter or scraper | Titles, descriptions and URLs are untrusted text. Claude reads them while scoring and tailoring CVs. |
 | **Download sources**: GitHub (uv), PyPI (pandas, jobspy, markdown) | They supply code that runs on first use. |
 | **Job sites' responses** | Malformed JSON or HTML, redirects, huge bodies. |
-| **The plugin channel**: GitHub repo, zip | Whoever can change it changes what runs on the first tester's computer. |
+| **The plugin channel**: GitHub repo, zip | Whoever can change it changes what runs on every user's computer. |
 | **Our own build** | Personal data slipping into the package or the public repo. |
 
 ## Areas and checks
@@ -73,7 +73,7 @@ Job descriptions go straight into Claude's context during `review`, `add-job` an
 ### 6. Distribution channel
 
 - GitHub repo: private, with branch protection on `main` and no Actions secrets. List who has access.
-- If the first tester gets access through the Claude GitHub App or as a collaborator, use read-only access.
+- If a tester gets access through the Claude GitHub App or as a collaborator, use read-only access.
 - With "Sync automatically" on, every push reaches her computer. Decide whether updates should come only through tagged releases.
 - The zip: publish a checksum with each one you send.
 
@@ -87,7 +87,7 @@ Job descriptions go straight into Claude's context during `review`, `add-job` an
 2. Fuzz and unit tests (half a day): HTML and Markdown escaping, `api_base`, `decide` parsing, and the tar extraction. Add the cases as tests.
 3. Red-team prompt injection (half a day): the job ads from area 1, run through the real skills in Cowork and in Claude Code, with a transcript kept for each.
 4. Leak check (an hour): the deny-list scan on the zip and the GitHub copy, plus `git log --format='%an %ae'` on the copy.
-5. Write up the findings. Fix the important ones before the repo goes public or the first tester starts using it.
+5. Write up the findings. Fix the important ones before the repo goes public or anyone else starts using it.
 
 ## Order
 

@@ -1,8 +1,8 @@
 """Build the installable plugin: dist/job-search/ and dist/job-search.zip, with the code and skills only.
 
-This repository also holds the first user's profile (CV, applications, job data), which must never ship.
-So the package is built from a list of what to include, not by leaving things out, and the build stops if
-a profile folder or an email address turns up in it.
+Profiles (CVs, applications, job data) live outside this repo, but one made here by running the code
+without the launcher must never ship. So the package is built from a list of what to include, not by leaving
+things out, and the build stops if a profile folder or an email address turns up in it.
 
 Run: python tools/build_plugin.py
 """

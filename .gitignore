@@ -2,9 +2,7 @@
 __pycache__/
 .pytest_cache/
 .DS_Store
-# Raw collector output: regenerated on each run
-profiles/*/data/raw/
-profiles/*/applications/*/*.pdf
-profiles/*/data/linkedin.json
 dist/
-profiles/*/shortlist.html
+# Profiles hold people's CVs and job data. They live in a folder of their own, outside this repo; this is a
+# guard in case one is made here by running the code without the launcher.
+profiles/
