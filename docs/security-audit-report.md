@@ -3,9 +3,7 @@
 Date: 2026-12-07.
 Scope: the whole repo at `d9d8c2e`; fixes checked at `2b4393b`, following [security-audit-plan.md](security-audit-plan.md). The live red-team test of H1 ran from 2026-12-07 to 2026-12-17, following [red-team-test-plan.md](red-team-test-plan.md), up to `67a5336`.
 
-**Verdict: not ready to go public yet.** The two high findings and the medium code finding are fixed (H1, H2, M1; see each one below). H1 also passed a live red-team test in Claude Code and in Cowork. What still stands before going public:
-- M3 (a short list of websites in the README);
-- M2 (protect `main`), right after going public.
+**Verdict: ready to go public.** The high and medium findings are fixed (H1, H2, M1, M3; see each one below), and H1 passed a live red-team test in Claude Code and in Cowork. What still stands is M2: protect `main` right after going public, since branch protection isn't available on a private repo on the free plan.
 
 The tester's first name, found in the first version of `security-audit-plan.md`, was removed from the whole git history on 2026-12-07, before the repo went public. Commit ids before that date no longer exist.
 
@@ -17,7 +15,7 @@ The tester's first name, found in the first version of `security-audit-plan.md`,
 | H2 | High | CV PDF | Raw HTML in a CV goes straight into headless Chrome, which runs with its normal network and file access | Fixed |
 | M1 | Medium | Output files | Links in `shortlist.md` aren't limited to web addresses | Fixed |
 | M2 | Medium | Distribution | Every push to `main` reaches users who sync automatically; nothing guards `main` | Open (repo setting) |
-| M3 | Medium | Permissions | The README tells people to allow Claude to reach any website | Open (decision) |
+| M3 | Medium | Permissions | The README tells people to allow Claude to reach any website | Fixed (short list offered) |
 | L1 | Low | Network | API responses are read whole, with no size limit | Accept for now |
 | L2 | Low | Network | API calls follow redirects to any host | Accept for now |
 | L3 | Low | Static scan | bandit flags SHA-1 in `job_key` | Fixed (marked not for security) |
@@ -137,13 +135,17 @@ After going public:
 
 The README asks people to let Claude reach any website. That's simple, but it also widens what a successful prompt injection could reach.
 
-Fix, for a later README update: offer a short list as the alternative:
-- `linkedin.com`, `indeed.com` (and its country sites);
-- `myworkdayjobs.com`, `greenhouse.io`, `lever.co`, `ashbyhq.com`;
-- the remote boards;
-- `github.com`, `objects.githubusercontent.com`, `pypi.org` and `files.pythonhosted.org` (for first-run setup).
+Done: the README now offers a short list as the safer choice, next to Any website. The list is "Standard download sites only" plus these hosts, taken from the code and checked against where requests actually go:
+- first-time setup: `github.com`, and `release-assets.githubusercontent.com`, where GitHub sends release downloads; `pypi.org` and `files.pythonhosted.org`;
+- LinkedIn and Indeed: `www.linkedin.com`, and `apis.indeed.com`, the API the Indeed search calls whatever the country;
+- employers: `boards-api.greenhouse.io`, `api.lever.co`, `api.ashbyhq.com` and `*.myworkdayjobs.com`;
+- the four remote boards.
 
-Before recommending it, check that Cowork accepts wildcard domains.
+`job-helper check` now names the host of each site it can't reach, and probes Indeed at `apis.indeed.com`. A person on the short list can see what to add.
+
+Still unconfirmed:
+- **Wildcards.** Anthropic's [network access guide](https://claude.com/docs/cowork/guide/network-access.md) doesn't say whether Allowed websites takes `*.myworkdayjobs.com`, and user reports disagree. The README gives the per-employer address as the fallback.
+- **The trade-off.** With the short list, Claude can't open an employer's own page to read a job ad in full, so the person pastes the ad instead.
 
 ## Checked and fine
 

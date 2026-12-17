@@ -23,7 +23,16 @@ It scores every job against what you told it you want. It keeps a shortlist you 
 ## Install (once, about 5 minutes)
 
 **1. Let Claude reach job sites.**
-In the Claude app, open **Settings → Capabilities**. Under the allowed websites, choose **Any website**. The job search reads LinkedIn, Indeed and employers' own job pages, so it can't work with a short list of sites. Only you can change this setting; Claude can't change it for you.
+In the Claude app, open **Settings → Capabilities**. Turn on **Use the internet while making files**, then click **Manage** next to **Allowed websites**. Only you can change this setting; Claude can't change it for you. Pick one of these:
+
+- **Any website.** This is the simplest, and everything works. Claude can also open an employer's own page to read a job ad in full.
+- **A short list.** This is safer: if a job ad ever tricks Claude, there are far fewer places your details could be sent. Choose **Standard download sites only**, then add each of these with **Add a website**:
+  - first-time setup: `github.com`, `release-assets.githubusercontent.com`, `pypi.org`, `files.pythonhosted.org`;
+  - LinkedIn and Indeed: `www.linkedin.com`, `apis.indeed.com`;
+  - employers' job pages: `boards-api.greenhouse.io`, `api.lever.co`, `api.ashbyhq.com` and `*.myworkdayjobs.com`. If the app won't take the `*`, add each employer's Workday address instead, for example `novartis.wd3.myworkdayjobs.com`;
+  - remote job boards: `himalayas.app`, `jobicy.com`, `remotive.com`, `www.workingnomads.com`.
+
+  With the short list, Claude can't open other websites, so paste the ad when a job has no full text. If something is missing, the first-time check names each website it couldn't reach, so you can add it.
 
 **2. Add the job search.**
 In the Claude app, open **Customize → Plugins → Add → Add marketplace**. Type `gabrielrodriguez2746/job-search`, then install **job-search** from the list.
