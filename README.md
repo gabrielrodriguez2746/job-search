@@ -12,13 +12,14 @@ It scores every job against what you told it you want. It keeps a shortlist you 
 **What it never does:**
 - It never applies for you. It never sends a message or fills in a form. You send every application yourself.
 - It never touches your LinkedIn profile. No "Open to Work", no posts, no follows. Your employer sees nothing.
-- It never sends your CV, salary or wishes to any website. They stay in a folder on your computer.
+- It never sends your CV, salary or wishes to any website. Apart from Claude itself, they stay in a folder on your computer.
 
 ## What you need
 
-- The **Claude desktop app** (Windows or Mac), with a paid plan (Pro or higher).
-- **Cowork**, the tab in the Claude app where Claude works with files in a folder.
+- The **Claude desktop app** for Windows or Mac, with a paid plan (Pro or higher). The job search uses **Cowork**, the part of the app where Claude works with the files in a folder. You reach it from a normal chat by attaching a folder.
 - Your CV as a PDF or Word file. Your LinkedIn profile saved as a PDF works too.
+
+Cowork runs in a small virtual machine on your computer. If it won't start on Windows, check Anthropic's requirements for Cowork on Windows.
 
 ## Install (once, about 5 minutes)
 
@@ -35,13 +36,23 @@ In the Claude app, open **Settings → Capabilities**. Turn on **Use the interne
   With the short list, Claude can't open other websites, so paste the ad when a job has no full text. If something is missing, the first-time check names each website it couldn't reach, so you can add it.
 
 **2. Add the job search.**
-In the Claude app, open **Customize → Plugins → Add → Add marketplace**. Type `gabrielrodriguez2746/job-search`, then install **job-search** from the list.
+In the Claude app, open **Plugins**, in the sidebar or under **Customize**. Click **Add**, then **Add marketplace**. Type `gabrielrodriguez2746/job-search`, then install **job-search** from the list.
+
+## Start a job-search chat
+
+You do this the first time, and again every time you come back.
+
+1. Click **New** in the sidebar for a new chat.
+2. Click **+** in the message box, then **Add folder**, and pick your job-search folder.
+3. Click **+** again, then **Memory**, so it's turned off for this chat. Then Claude doesn't carry your job search into your other chats, or theirs into this one.
+
+Use a plain chat like this, not a project. A project can read your other chats and save notes to memory on its own.
 
 ## First time: set up your search (about 15 minutes)
 
-1. Make a new folder on your computer, for example `Documents/Job search`.
-2. In Cowork, start a new task in that folder.
-3. Write: **"Set up my job search"**, and attach your CV.
+1. Make a new folder on your computer, for example `Documents\Job search`, and copy your CV into it.
+2. Start a job-search chat in that folder (see above).
+3. Write: **"Set up my job search"**.
 
 Claude gets things ready first. The first time this takes a minute or two. Then it reads your CV and asks only what the CV can't tell it:
 - the lowest salary you'd accept;
@@ -53,11 +64,11 @@ It also suggests employers to watch. You can add or remove some. When it's done,
 
 ## Every week
 
-In a Cowork task in the same folder, write: **"Find me new jobs"**.
+Start a job-search chat in the same folder, and write: **"Find me new jobs"**.
 
 Claude searches for new jobs, which takes a few minutes. It reads each one and gives it a score out of 100. Then it tells you the best few.
 
-Open **`shortlist.html`** in your profile folder. It opens in any browser. Each job is a numbered card with its score, why it fits, where it is and a link to the job ad. Buttons at the top switch between the jobs worth a look, the ones you haven't decided on, and the rest.
+Open **`shortlist.html`** in your profile folder: on Windows, double-click it in File Explorer. It opens in any browser. Each job is a numbered card with its score, why it fits, where it is and a link to the job ad. Buttons at the top switch between the jobs worth a look, the ones you haven't decided on, and the rest.
 
 To decide, tell Claude by number:
 
@@ -81,13 +92,18 @@ Everything is in the folder you chose, inside a folder with your profile's name:
 | File | What it is |
 |---|---|
 | `shortlist.html` | Your shortlist, to read in a browser |
-| `shortlist.md` | The same list as text, with your decisions (Claude records them when you tell it) |
+| `shortlist.md` | The same list as text, with your decisions. Tell Claude your decisions: editing this file doesn't record them. |
 | `cv.md` | Your base CV, as read from the file you gave |
 | `criteria.md` | What you're looking for, in plain words. You can edit it. |
 | `applications.md` | Where each application stands |
 | `applications/` | The CVs and cover notes made for each job |
 
-To stop, delete the folder. Nothing is kept anywhere else, apart from a copy of the job search's own setup in a hidden `.job-helper` folder in your home folder.
+To stop:
+- Delete the folder.
+- Delete your job-search chats in the Claude app. They hold your CV and salary too.
+- If Memory was on in any of them, check **Settings** for anything saved about your job search, and delete it.
+
+The job search also keeps a copy of its own setup in a hidden `.job-helper` folder in your home folder. It holds nothing about you.
 
 ## Good to know
 
