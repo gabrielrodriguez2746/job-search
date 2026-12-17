@@ -13,6 +13,7 @@ import importlib
 import sys
 import tempfile
 from dataclasses import dataclass
+from urllib.parse import urlparse
 
 import requests
 
@@ -26,13 +27,16 @@ LIBRARIES = ["jobspy", "pandas", "markdown", "requests"]
 # a sandbox that blocks it answers through its own proxy or not at all.
 SITES = {
     "LinkedIn": "https://www.linkedin.com/jobs/search?keywords=marketing",
-    "Indeed": "https://es.indeed.com/",
+    "Indeed": "https://apis.indeed.com/graphql",  # where the search goes, whatever the country
     "Workday careers sites": "https://novartis.wd3.myworkdayjobs.com/en-US/Novartis_Careers",
     "Greenhouse, Lever and Ashby job pages": "https://boards-api.greenhouse.io/v1/boards/typeform/jobs",
     "Remote job boards": "https://himalayas.app/jobs/api?limit=1",
 }
 FIX_NETWORK = ("Claude's sandbox can't reach the job sites. In the Claude app, open Settings → Capabilities, "
-               "turn on internet use, and under Allowed websites choose Any website. Then start a new task.")
+               "turn on internet use, and under Allowed websites choose Any website, or add the websites above "
+               "and the rest of the short list in the job search's README. Then start a new task.")
+FIX_SOME = ("If you allow only a short list of websites, add the ones above to it "
+            "(Settings → Capabilities → Allowed websites), then start a new task.")
 
 
 @dataclass
@@ -82,7 +86,7 @@ def run(get=requests.get) -> list[Result]:
 
     for name, url in SITES.items():
         ok, detail = reach(url, get)
-        results.append(Result(name, ok, detail))
+        results.append(Result(name, ok, detail if ok else f"{detail}; website: {urlparse(url).hostname}"))
 
     try:
         browser = find_browser()
@@ -101,7 +105,7 @@ def report(results: list[Result]) -> tuple[str, bool]:
         lines += ["", FIX_NETWORK]
     elif sites_down:
         lines += ["", "Some job sites can't be reached: " + ", ".join(r.name for r in sites_down)
-                  + ". The search runs without them."]
+                  + ". The search runs without them.", FIX_SOME]
     if any(not r.ok for r in results if r.name.startswith(("Python", "library"))):
         lines += ["", "Python or its libraries are missing: run the command again; if it fails the same way, "
                       "delete the .job-helper folder in the home folder and run it once more."]

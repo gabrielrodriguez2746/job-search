@@ -6,7 +6,7 @@ import pytest
 import requests
 
 from pipeline import check
-from pipeline.check import FIX_NETWORK, SITES, reach, report, run
+from pipeline.check import FIX_NETWORK, FIX_SOME, SITES, reach, report, run
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -50,7 +50,8 @@ def folder(tmp_path, monkeypatch):
 def test_everything_blocked_explains_the_setting(folder):
     blocked = {url.split("/")[2]: requests.ConnectionError("no") for url in SITES.values()}
     text, good = report(run(answers(blocked)))
-    assert not good and FIX_NETWORK in text
+    assert not good and FIX_NETWORK in text and FIX_SOME not in text
+    assert "website: www.linkedin.com" in text and "website: apis.indeed.com" in text
     assert "-- " in text and "browser for PDF CVs" in text  # a missing browser is only a note
 
 
@@ -58,7 +59,8 @@ def test_one_site_down_still_lets_the_search_run(folder):
     (folder / "ana").mkdir()
     (folder / "ana" / "profile.toml").write_text("", encoding="utf-8")
     text, good = report(run(answers({"himalayas.app": requests.Timeout("slow")})))
-    assert good and "Remote job boards" in text.splitlines()[-1]
+    assert good and "Remote job boards" in text.splitlines()[-2]
+    assert "website: himalayas.app" in text and FIX_SOME in text
     assert "(ana)" in text and FIX_NETWORK not in text
 
 
