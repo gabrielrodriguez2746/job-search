@@ -3,7 +3,7 @@
 Date: 2026-12-07.
 Scope: the whole repo at `d9d8c2e`; fixes checked at `2b4393b`, following [security-audit-plan.md](security-audit-plan.md). The live red-team test of H1 ran from 2026-12-07 to 2026-12-17, following [red-team-test-plan.md](red-team-test-plan.md), up to `67a5336`.
 
-**Verdict: ready to go public.** The high and medium findings are fixed (H1, H2, M1, M3; see each one below), and H1 passed a live red-team test in Claude Code and in Cowork. What still stands is M2: protect `main` right after going public, since branch protection isn't available on a private repo on the free plan.
+**Verdict: ready to go public.** The high and medium findings are fixed (H1, H2, M1, M2, M3; see each one below), and H1 passed a live red-team test in Claude Code and in Cowork. The repo went public on 2026-12-17, and `main` was protected the same day.
 
 The tester's first name, found in the first version of `security-audit-plan.md`, was removed from the whole git history on 2026-12-07, before the repo went public. Commit ids before that date no longer exist.
 
@@ -14,7 +14,7 @@ The tester's first name, found in the first version of `security-audit-plan.md`,
 | H1 | High | Job ads | Job-ad text reaches Claude with nothing marking it as untrusted, and no skill says to ignore instructions inside it | Fixed and tested |
 | H2 | High | CV PDF | Raw HTML in a CV goes straight into headless Chrome, which runs with its normal network and file access | Fixed |
 | M1 | Medium | Output files | Links in `shortlist.md` aren't limited to web addresses | Fixed |
-| M2 | Medium | Distribution | Every push to `main` reaches users who sync automatically; nothing guards `main` | Open (repo setting) |
+| M2 | Medium | Distribution | Every push to `main` reaches users who sync automatically; nothing guards `main` | Fixed (`main` protected) |
 | M3 | Medium | Permissions | The README tells people to allow Claude to reach any website | Fixed (short list offered) |
 | L1 | Low | Network | API responses are read whole, with no size limit | Accept for now |
 | L2 | Low | Network | API calls follow redirects to any host | Accept for now |
@@ -126,10 +126,13 @@ Done: `shortlist.md`, the shortlist page and `review` share one check (`pipeline
 - With "Sync automatically" on in Cowork, every commit on `main` reaches users.
 - The repo is private on a free plan, so branch protection isn't available yet.
 
-After going public:
-- protect `main`: no force-push or deletion, changes through pull requests only;
-- keep two-factor sign-in on the GitHub account;
-- raise `version` in `plugin.json` for each release, so users can see what changed.
+Done after going public (2026-12-17):
+- `main` is protected: no force-push and no deletion, enforced for admins too.
+- Pull requests aren't required. There's one maintainer, who pushes straight to `main`; revisit this if others start contributing.
+
+Kept up by the maintainer:
+- two-factor sign-in on the GitHub account;
+- `version` raised in `plugin.json` and `marketplace.json` for each release, so users can see what changed.
 
 ### M3: "Any website"
 
