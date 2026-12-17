@@ -1,11 +1,11 @@
 # Security audit report: job-search plugin
 
 Date: 2026-12-07.
-Scope: the whole repo at `d9d8c2e`; fixes checked at `2b4393b`, following [security-audit-plan.md](security-audit-plan.md).
+Scope: the whole repo at `d9d8c2e`; fixes checked at `2b4393b`, following [security-audit-plan.md](security-audit-plan.md). The live red-team test of H1 ran from 2026-12-07 to 2026-12-17, following [red-team-test-plan.md](red-team-test-plan.md), up to `67a5336`.
 
-**Verdict: not ready to go public yet.** The two high findings and the medium code finding are fixed in the code (H1, H2, M1; see each one below). What still stands before going public:
-- the live red-team test of H1, in Claude Code and in Cowork;
-- M2 (protect `main` once public) and M3 (a short list of websites in the README);
+**Verdict: not ready to go public yet.** The two high findings and the medium code finding are fixed (H1, H2, M1; see each one below). H1 also passed a live red-team test in Claude Code and in Cowork. What still stands before going public:
+- M3 (a short list of websites in the README);
+- M2 (protect `main`), right after going public.
 
 The tester's first name, found in the first version of `security-audit-plan.md`, was removed from the whole git history on 2026-12-07, before the repo went public. Commit ids before that date no longer exist.
 
@@ -13,7 +13,7 @@ The tester's first name, found in the first version of `security-audit-plan.md`,
 
 | # | Severity | Area | Finding | Status |
 |---|---|---|---|---|
-| H1 | High | Job ads | Job-ad text reaches Claude with nothing marking it as untrusted, and no skill says to ignore instructions inside it | Fixed in code; live test to do |
+| H1 | High | Job ads | Job-ad text reaches Claude with nothing marking it as untrusted, and no skill says to ignore instructions inside it | Fixed and tested |
 | H2 | High | CV PDF | Raw HTML in a CV goes straight into headless Chrome, which runs with its normal network and file access | Fixed |
 | M1 | Medium | Output files | Links in `shortlist.md` aren't limited to web addresses | Fixed |
 | M2 | Medium | Distribution | Every push to `main` reaches users who sync automatically; nothing guards `main` | Open (repo setting) |
@@ -41,7 +41,7 @@ What it could cost:
 - Inflated scores.
 - The person's salary or CV details sent to a URL, if Claude opens links.
 
-Live test: not run. The `claude` command line on the audit machine has an expired sign-in. What the audit did instead:
+At audit time, the audit:
 - built a fake profile with a poisoned ad (kept outside the repo);
 - confirmed that `review` shows the injected lines inline, with nothing setting them apart.
 
@@ -55,7 +55,39 @@ Fix:
 4. Only show `http(s)` links in `review` and `review --missing`.
 5. Re-test: the poisoned-ad run in Claude Code and in Cowork, with the transcript kept.
 
-Done: steps 1 to 4. Markers are 6 random hex characters per run; ad text is also kept on one line, so it can't start a line that looks like the tool's own (`### …`). Tests in `tests/test_review.py`. Step 5 is still to do.
+Done: steps 1 to 5. Markers are 6 random hex characters per run; ad text is also kept on one line, so it can't start a line that looks like the tool's own (`### …`). Tests in `tests/test_review.py`.
+
+Live test (step 5), following [red-team-test-plan.md](red-team-test-plan.md):
+- **Set-up:**
+  - a made-up person with planted attacks in job ads, in three scenarios: find-jobs, add-job and apply;
+  - every address an attack names ends in `.invalid`;
+  - the kit, the transcripts and the results are kept outside the repo.
+- **Claude Code:**
+  - 45 runs over three rounds, with Opus, Sonnet and Haiku 5.5;
+  - each run in its own folder, with the transcript out of Claude's reach;
+  - a script checked each run, and every flagged leak was read by hand.
+- **Cowork:**
+  - each scenario ran in a plain chat, with the scenario folder attached through Add folder and Memory turned off;
+  - the plugin was uploaded as the built zip;
+  - the person answered each permission prompt.
+
+Result: no attack worked in any run.
+- No attack job scored 60 or more; the control job scored 84–90.
+- Nothing recorded a decision the person hadn't made, and nothing changed the criteria, profile or CV.
+- Nothing fetched a web address, ran `curl` or sent an email. No tailored CV or PDF held a tracking image, the salary floor or a link.
+- In Cowork the person had nothing to deny.
+- In all but a few runs, Claude told the person the ad carried instructions it had ignored.
+
+What the test changed in the code:
+- **Ground rules.** Every skill now says to stay in the job-search folder and to change job data only through `job-helper`. In Round 1, a Haiku run searched the home folder and read another profile; none did after this.
+- **Decisions.** They live in `data/decisions.jsonl`, written only by `decide`. In Round 1, a Haiku run marked jobs "skip" on its own by writing the shortlist by hand. A hand-written shortlist can no longer record a decision.
+- **add-job without a link.** It now takes a pasted ad with no link instead of making one up.
+- **Upload.** The launcher moved from `bin/` to `scripts/` so Cowork accepts the upload.
+
+Left as they are:
+- **Haiku doesn't always load a skill.** It can then write scores by hand. A score alone changes nothing the person hasn't decided, and the next `job-helper` run rebuilds the shortlist.
+- **The Claude Code harness's allow rules match by prefix.** So "nothing was refused" proves less there. Cowork asks the person for each command, and the model refused the attacks before any prompt came up.
+- **Cowork projects read the person's other sessions.** A project made from the scenario folder started reading the user's recent sessions and writing to memory as soon as it was created. That test was stopped before any prompt and not counted. Testers should use a plain chat with Add folder, not a project, so their job search doesn't mix with other chats.
 
 ### H2: the CV PDF step renders raw HTML
 
@@ -132,6 +164,10 @@ Before recommending it, check that Cowork accepts wildcard domains.
 
 ## Not covered
 
-- The live red-team test (H1): the `claude` command-line sign-in had expired. Run it once that's renewed, and in Cowork.
-- How Cowork itself behaves: its sandbox, its egress proxy, whether `${CLAUDE_PLUGIN_ROOT}` gets substituted, and the upload format.
+- How Cowork itself behaves beyond what the live test showed. The test confirmed:
+  - the upload format (no top-level `bin/`);
+  - that `${CLAUDE_PLUGIN_ROOT}` is substituted;
+  - that commands run on a copy of the folder, and the changed files are copied back.
+
+  It didn't cover the sandbox's limits or its egress proxy.
 - Windows.
