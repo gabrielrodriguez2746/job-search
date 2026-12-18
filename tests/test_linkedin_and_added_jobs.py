@@ -9,6 +9,7 @@ import pytest
 
 from pipeline.add_job import check, merge
 from pipeline.collect import linkedin_plan, run_searches
+from pipeline.sources import linkedin
 
 ROOT = Path(__file__).resolve().parent.parent
 LONG = "Lideras el plan de marketing y los lanzamientos de la marca en España. " * 4
@@ -37,14 +38,16 @@ class FakeScrape:
 
 
 class FakePages:
-    """Job pages: refused for the searches listed in `blocked`, read otherwise."""
+    """Job pages: LinkedIn refuses those of the searches listed in `blocked`, and reads the rest."""
 
     def __init__(self, blocked=()):
         self.opened, self.blocked = [], blocked
 
     def __call__(self, url):
         self.opened.append(url)
-        return None if any(f"/{term}-{place}-" in url for term, place in self.blocked) else LONG
+        if any(f"/{term}-{place}-" in url for term, place in self.blocked):
+            raise linkedin.Refused("429")
+        return LONG
 
 
 def _run(config, state, scrape, pages, **kwargs):
@@ -110,29 +113,49 @@ def test_linkedin_pauses_between_searches_and_before_each_job_page(tmp_path):
     assert len(searches) == 1 and 20 <= searches[0] <= 40
 
 
-def test_linkedin_stops_when_pages_are_refused_and_retries_that_search_next_time(tmp_path):
+def test_linkedin_stops_at_the_first_refused_page_and_retries_that_search_next_time(tmp_path):
     state = tmp_path / "linkedin.json"
     config = {**CONFIG, "sites": ["linkedin"], "linkedin_max_searches": 4}
-    scrape = FakeScrape()
-    df = _run(config, state, scrape, FakePages(blocked={("Marketing Manager", "Barcelona, Spain")}))
+    scrape, pages = FakeScrape(), FakePages(blocked={("Marketing Manager", "Barcelona, Spain")})
+    df = _run(config, state, scrape, pages)
     assert [c[1] for c in scrape.calls] == ["Brand Manager", "Marketing Manager"]
+    assert len(pages.opened) == 3  # two read, then one refused: no more requests
     assert json.loads(state.read_text(encoding="utf-8")) == {"next": 1}
     assert list(df["title"]) == ["Brand Manager 0", "Brand Manager 1"]  # refused jobs aren't saved half-read
 
 
-def test_linkedin_stops_when_a_search_is_refused(tmp_path):
+def test_a_run_opens_a_limited_number_of_job_pages(tmp_path):
     state = tmp_path / "linkedin.json"
+    pages = FakePages()
+    config = {**CONFIG, "sites": ["linkedin"], "linkedin_max_searches": 4, "linkedin_max_pages": 3}
+    df = _run(config, state, FakeScrape(), pages)
+    assert len(pages.opened) == 3 and len(df) == 3
+    assert json.loads(state.read_text(encoding="utf-8")) == {"next": 1}  # the second search comes again
+
+
+def test_a_profile_can_set_the_pause_between_searches(tmp_path):
+    waits = []
+    config = {**CONFIG, "sites": ["linkedin"], "linkedin_pause": 60}
+    run_searches(config, tmp_path / "s.json", scrape=FakeScrape(), sleep=waits.append, describe=FakePages())
+    assert 60 in waits
+
+
+def test_a_refused_search_keeps_what_it_got_and_stops(tmp_path):
+    state = tmp_path / "linkedin.json"
+    calls = []
 
     def scrape(site_name, search_term, **kwargs):
-        df = pd.DataFrame(columns=["site", "title", "company", "job_url", "description"])
+        calls.append(search_term)
+        df = FakeScrape()(site_name, search_term, kwargs["location"])
         if search_term == "Marketing Manager":
+            df = df.head(1)
             df.attrs = {"errors": {"linkedin": "response status code 429"}}
         return df
 
     config = {**CONFIG, "sites": ["linkedin"], "linkedin_max_searches": 4}
-    calls = []
-    _run(config, state, lambda **kw: calls.append(kw["search_term"]) or scrape(**kw), FakePages())
+    df = _run(config, state, scrape, FakePages())
     assert calls == ["Brand Manager", "Marketing Manager"]
+    assert list(df["title"]) == ["Brand Manager 0", "Brand Manager 1", "Marketing Manager 0"]
     assert json.loads(state.read_text(encoding="utf-8")) == {"next": 1}
 
 

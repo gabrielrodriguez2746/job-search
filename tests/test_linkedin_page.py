@@ -1,3 +1,6 @@
+import pytest
+import requests
+
 from pipeline.sources import linkedin
 
 PAGE = """<html><body><div class="show-more-less-html__markup" data-x="1">
@@ -24,14 +27,27 @@ def test_reads_the_description_as_markdown():
     assert "**Android**" in text and "Kotlin" in text
 
 
-def test_refusals_redirects_and_empty_pages_give_nothing():
-    import requests
+@pytest.mark.parametrize("response", [
+    Response(PAGE, status=429),
+    Response(PAGE, status=999),
+    Response(PAGE, url="https://www.linkedin.com/authwall?trk=x"),
+    Response(PAGE, url="https://www.linkedin.com/login"),
+])
+def test_refusals_raise(response):
+    with pytest.raises(linkedin.Refused):
+        linkedin.description("https://www.linkedin.com/jobs/view/1", Session(response))
 
+
+def test_no_answer_counts_as_a_refusal():
+    with pytest.raises(linkedin.Refused):
+        linkedin.description("https://www.linkedin.com/jobs/view/1", Session(error=requests.ConnectionError()))
+
+
+def test_a_missing_job_gives_nothing():
     url = "https://www.linkedin.com/jobs/view/1"
-    assert linkedin.description(url, Session(Response(PAGE, status=429))) is None
-    assert linkedin.description(url, Session(Response(PAGE, url="https://www.linkedin.com/authwall"))) is None
+    assert linkedin.description(url, Session(Response(PAGE, status=404))) is None
+    assert linkedin.description(url, Session(Response(PAGE, url="https://www.linkedin.com/jobs/search"))) is None
     assert linkedin.description(url, Session(Response("<html></html>"))) is None
-    assert linkedin.description(url, Session(error=requests.ConnectionError())) is None
 
 
 def test_the_session_looks_like_jobspys():

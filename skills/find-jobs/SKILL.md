@@ -14,11 +14,12 @@ them what you're doing in a few words ("Searching LinkedIn and Indeed, this take
 
 ## 1. Collect
 
-Run `job-helper collect`. It takes a few minutes (LinkedIn is read slowly on purpose) and prints how many
+Run `job-helper collect`. It takes a few minutes, up to about ten (LinkedIn is read slowly on purpose) and prints how many
 new jobs it kept. If every source fails, run `job-helper check` and pass on the fix it gives.
 
 Notes it may print:
-- LinkedIn cut off: it stopped early to avoid being blocked; the next run carries on where this one stopped.
+- LinkedIn cut off, or enough job pages opened: it stopped early to avoid being blocked; the next run carries on
+  where this one stopped.
 - Workday human check: those employers weren't read this time; nothing to do.
 
 ## 2. Fill in cut-off descriptions

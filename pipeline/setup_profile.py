@@ -229,6 +229,7 @@ def profile_toml(a: dict) -> str:
         _table("person", {"name": a["full_name"], "discreet": a["discreet"]}),
         _table("search", {"sites": ["linkedin", "indeed"], "hours_old": 336, "results_wanted": 20,
                           "country_indeed": home["country"].lower(), "linkedin_max_searches": 6,
+                          "linkedin_results_wanted": 15,
                           "terms": a["search_terms"]}),
         *[_table("[search.locations]", loc) for loc in locations],
         _table("filter", {

@@ -9,6 +9,10 @@ results_wanted = 20
 country_indeed = "spain"
 # LinkedIn refuses after a handful of searches, so each run does a few and the next run carries on.
 linkedin_max_searches = 6
+# LinkedIn searches return titles only; the tool then opens the new jobs that fit, one page at a time.
+linkedin_results_wanted = 15  # jobs per LinkedIn search (results_wanted covers Indeed)
+# linkedin_max_pages = 20     # job pages opened per run; the rest come next run
+# linkedin_pause = [20, 40]   # seconds between LinkedIn searches: a number, or [shortest, longest]
 
 # Spanish job titles too: many postings in Spain are in Spanish.
 terms = [

@@ -55,6 +55,7 @@ def load_seen(jobs: Path) -> set[str]:
 LINKEDIN_MAX_SEARCHES = 6  # LinkedIn starts refusing after a handful of searches from one address
 LINKEDIN_PAUSE = (20, 40)  # seconds between LinkedIn searches, picked at random each time
 JOB_PAGE_PAUSE = (4, 10)  # seconds before opening each LinkedIn job page
+LINKEDIN_MAX_PAGES = 20  # job pages opened per run; keeps a run to a few minutes, the rest come next run
 OTHER_PAUSE = 2
 
 
@@ -90,43 +91,62 @@ def _cell(row, field: str) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def open_job_pages(df: pd.DataFrame, worth_opening, describe, opened: set, sleep, pause=random.uniform) -> tuple[pd.DataFrame, bool]:
-    """Fill in descriptions for the LinkedIn rows worth opening, one slow page view at a time.
+def _pause_range(value, default: tuple) -> tuple:
+    """A profile's pause: a number of seconds, or [shortest, longest]."""
+    if isinstance(value, (int, float)):
+        return (value, value)
+    if isinstance(value, (list, tuple)) and len(value) == 2:
+        return tuple(value)
+    return default
 
-    Rows not worth opening (a title out of scope, a job already seen) stay without a description, and the
-    filters drop them later. A job that came up in an earlier search this run is dropped. If LinkedIn starts
-    refusing pages, this stops and drops the rows it couldn't read, so they come up again next run.
-    Returns the rows to keep and whether LinkedIn cut the run off.
-    """
-    keep, unread, read = [], [], 0
-    rows = df.to_dict("records")
-    for i, row in enumerate(rows):
-        url = _cell(row, "job_url")
-        if url and url in opened:
-            continue
-        if not url or not worth_opening(_cell(row, "title"), _cell(row, "company")):
-            keep.append(row)
-            continue
-        sleep(pause(*JOB_PAGE_PAUSE))
-        text = describe(url)
-        if text:
-            read += 1
-            opened.add(url)
-            keep.append({**row, "description": text})
-            continue
-        unread.append(row)
-        if len(unread) >= 2 and len(unread) > read:  # mostly refusals: LinkedIn is limiting requests
-            rest = [r for r in rows[i + 1:]
-                    if not (_cell(r, "job_url") and worth_opening(_cell(r, "title"), _cell(r, "company")))]
-            return pd.DataFrame(keep + rest, columns=df.columns), True
-    # A page or two that couldn't be read (taken down, say): keep those jobs without a description.
-    return pd.DataFrame(keep + unread, columns=df.columns), False
+
+class JobPages:
+    """Opens LinkedIn job pages for one run: slowly, at most `limit`, never the same job twice, and not at all
+    once LinkedIn has refused one."""
+
+    def __init__(self, describe, sleep, pause=random.uniform, limit: int = LINKEDIN_MAX_PAGES):
+        self.describe, self.sleep, self.pause, self.limit = describe, sleep, pause, limit
+        self.opened: set = set()
+        self.count = 0
+        self.stopped = ""  # why opening stopped: "refused" or "limit"
+
+    def fill(self, df: pd.DataFrame, worth_opening) -> pd.DataFrame:
+        """The search's rows, with descriptions for the ones worth opening.
+
+        Rows not worth opening (a title out of scope, a job already seen) stay without a description, and the
+        filters drop them later. A job already opened this run is dropped. Once opening stops, the rows that
+        still needed a page are dropped too, so they come up again next run instead of being saved half-read.
+        """
+        keep = []
+        for row in df.to_dict("records"):
+            url = _cell(row, "job_url")
+            if url and url in self.opened:
+                continue
+            if not url or not worth_opening(_cell(row, "title"), _cell(row, "company")):
+                keep.append(row)
+                continue
+            if self.stopped:
+                continue
+            if self.count >= self.limit:
+                self.stopped = "limit"
+                continue
+            self.sleep(self.pause(*JOB_PAGE_PAUSE))
+            self.count += 1
+            try:
+                text = self.describe(url)
+            except linkedin.Refused:
+                self.stopped = "refused"
+                continue
+            self.opened.add(url)
+            # No text: the job has no readable page (taken down, say). Keep it; the filters decide.
+            keep.append({**row, "description": text} if text else row)
+        return pd.DataFrame(keep, columns=df.columns)
 
 
 def run_searches(config: dict, state: Path, scrape=None, sleep=time.sleep, worth_opening=None, describe=None,
                  pause=random.uniform) -> pd.DataFrame:
     """Indeed: every term in every place. LinkedIn: a few searches per run, carrying on next run where this
-    one stopped, and stopping early when LinkedIn starts refusing.
+    one stopped, and stopping early when LinkedIn refuses or the run has opened enough job pages.
 
     LinkedIn searches come back without descriptions; only the jobs `worth_opening(title, company)` get their
     page opened, through `describe(url)`, with a pause before each.
@@ -149,20 +169,22 @@ def run_searches(config: dict, state: Path, scrape=None, sleep=time.sleep, worth
         saved = json.loads(state.read_text(encoding="utf-8")) if state.exists() else {}
         plan = linkedin_plan(combos, saved.get("next", 0), config.get("linkedin_max_searches", LINKEDIN_MAX_SEARCHES))
         next_index = (plan[-1] + 1) % len(combos) if plan else 0
-        opened: set = set()
+        pages = JobPages(describe, sleep, pause, config.get("linkedin_max_pages", LINKEDIN_MAX_PAGES))
+        between = _pause_range(config.get("linkedin_pause"), LINKEDIN_PAUSE)
         for n, index in enumerate(plan):
             if n:
-                sleep(pause(*LINKEDIN_PAUSE))
+                sleep(pause(*between))
             term, loc = combos[index]
             df = _search(scrape, "linkedin", term, loc, config, descriptions=False)
+            # JobSpy returns what it got before a refusal, and names the refusal in attrs.
             refused = df is not None and bool(df.attrs.get("errors", {}).get("linkedin"))
-            cut_off = refused
-            if df is not None and not df.empty and not refused:
-                df, cut_off = open_job_pages(df, worth_opening, describe, opened, sleep, pause)
-                frames.append(df)
-            if cut_off:
-                next_index = index  # cut off: run this search again next time
-                print(f"  ! LinkedIn is limiting requests; the other {len(plan) - n - 1} LinkedIn search(es) "
+            if df is not None and not df.empty:
+                frames.append(pages.fill(df, worth_opening))
+            if refused or pages.stopped:
+                next_index = index  # run this search again next time
+                why = ("This run has opened enough job pages" if pages.stopped == "limit" and not refused
+                       else "LinkedIn is limiting requests")
+                print(f"  ! {why}; this search and the other {len(plan) - n - 1} LinkedIn search(es) "
                       "wait for the next run", file=sys.stderr)
                 break
         if len(plan) < len(combos):
