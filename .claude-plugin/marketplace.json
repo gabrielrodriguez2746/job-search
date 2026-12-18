@@ -7,7 +7,7 @@
       "name": "job-search",
       "source": "./",
       "description": "Finds jobs on LinkedIn, Indeed, remote boards and employers' own job pages, scores them against what you want, keeps a shortlist, and tailors your CV for the ones you pick. You send every application yourself.",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "category": "productivity"
     }
   ]
