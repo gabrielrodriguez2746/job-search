@@ -22,17 +22,33 @@ CONFIG = {
 
 
 class FakeScrape:
-    """Returns two jobs per search; LinkedIn searches listed in `blocked` come back without descriptions."""
+    """Returns two jobs per search. LinkedIn jobs come without a description, as when asked for titles only."""
 
-    def __init__(self, blocked=()):
-        self.calls, self.blocked = [], set(blocked)
+    def __init__(self):
+        self.calls, self.kwargs = [], []
 
     def __call__(self, site_name, search_term, location, **kwargs):
         site = site_name[0]
         self.calls.append((site, search_term, location))
-        cut = site == "linkedin" and (search_term, location) in self.blocked
+        self.kwargs.append(kwargs)
         return pd.DataFrame([{"site": site, "title": f"{search_term} {i}", "company": "X",
-                              "description": None if cut else LONG} for i in range(2)])
+                              "job_url": f"https://www.linkedin.com/jobs/view/{search_term}-{location}-{i}",
+                              "description": None if site == "linkedin" else LONG} for i in range(2)])
+
+
+class FakePages:
+    """Job pages: refused for the searches listed in `blocked`, read otherwise."""
+
+    def __init__(self, blocked=()):
+        self.opened, self.blocked = [], blocked
+
+    def __call__(self, url):
+        self.opened.append(url)
+        return None if any(f"/{term}-{place}-" in url for term, place in self.blocked) else LONG
+
+
+def _run(config, state, scrape, pages, **kwargs):
+    return run_searches(config, state, scrape=scrape, sleep=lambda s: None, describe=pages, **kwargs)
 
 
 def test_plan_carries_on_and_wraps():
@@ -46,25 +62,86 @@ def test_plan_carries_on_and_wraps():
 def test_indeed_runs_everything_and_linkedin_takes_turns(tmp_path):
     state = tmp_path / "linkedin.json"
     first = FakeScrape()
-    df = run_searches(CONFIG, state, scrape=first, sleep=lambda s: None)
+    df = _run(CONFIG, state, first, FakePages())
     indeed = [c for c in first.calls if c[0] == "indeed"]
     linkedin = [c[1:] for c in first.calls if c[0] == "linkedin"]
     assert len(indeed) == 6 and len(df) == (6 + 2) * 2
     assert linkedin == [("Brand Manager", "Barcelona, Spain"), ("Marketing Manager", "Barcelona, Spain")]
+    assert df["description"].notna().all()
 
     second = FakeScrape()
-    run_searches(CONFIG, state, scrape=second, sleep=lambda s: None)
+    _run(CONFIG, state, second, FakePages())
     assert [c[1:] for c in second.calls if c[0] == "linkedin"] == [("Jefe de producto", "Barcelona, Spain"),
                                                                    ("Brand Manager", "Spain")]
 
 
-def test_linkedin_stops_when_cut_off_and_retries_that_search_next_time(tmp_path):
+def test_linkedin_searches_ask_for_titles_only_and_their_own_number_of_results(tmp_path):
+    scrape = FakeScrape()
+    _run({**CONFIG, "results_wanted": 40, "linkedin_results_wanted": 15}, tmp_path / "s.json", scrape, FakePages())
+    asked = {(c[0], k["results_wanted"], k["fetch_description"]) for c, k in zip(scrape.calls, scrape.kwargs)}
+    assert asked == {("indeed", 40, True), ("linkedin", 15, False)}
+
+
+def test_only_new_jobs_with_a_fitting_title_are_opened(tmp_path):
+    pages = FakePages()
+    config = {**CONFIG, "sites": ["linkedin"], "linkedin_max_searches": 1}
+    df = _run(config, tmp_path / "s.json", FakeScrape(), pages,
+              worth_opening=lambda title, company: title.endswith(" 1"))
+    assert pages.opened == ["https://www.linkedin.com/jobs/view/Brand Manager-Barcelona, Spain-1"]
+    assert list(df["description"].isna()) == [True, False]  # the other job stays, and the filters drop it later
+
+
+def test_a_job_found_by_two_searches_is_opened_once(tmp_path):
+    def scrape(site_name, search_term, **kwargs):
+        return pd.DataFrame([{"site": "linkedin", "title": "Brand Manager", "company": "X",
+                              "job_url": "https://www.linkedin.com/jobs/view/1", "description": None}])
+
+    pages = FakePages()
+    df = _run({**CONFIG, "sites": ["linkedin"]}, tmp_path / "s.json", scrape, pages)
+    assert len(pages.opened) == 1 and len(df) == 1
+
+
+def test_linkedin_pauses_between_searches_and_before_each_job_page(tmp_path):
+    waits = []
+    config = {**CONFIG, "sites": ["linkedin"]}
+    run_searches(config, tmp_path / "s.json", scrape=FakeScrape(), sleep=waits.append, describe=FakePages())
+    pages, searches = [w for w in waits if w < 15], [w for w in waits if w >= 15]
+    assert len(pages) == 4 and all(4 <= w <= 10 for w in pages)
+    assert len(searches) == 1 and 20 <= searches[0] <= 40
+
+
+def test_linkedin_stops_when_pages_are_refused_and_retries_that_search_next_time(tmp_path):
     state = tmp_path / "linkedin.json"
     config = {**CONFIG, "sites": ["linkedin"], "linkedin_max_searches": 4}
-    scrape = FakeScrape(blocked={("Marketing Manager", "Barcelona, Spain")})
-    run_searches(config, state, scrape=scrape, sleep=lambda s: None)
+    scrape = FakeScrape()
+    df = _run(config, state, scrape, FakePages(blocked={("Marketing Manager", "Barcelona, Spain")}))
     assert [c[1] for c in scrape.calls] == ["Brand Manager", "Marketing Manager"]
     assert json.loads(state.read_text(encoding="utf-8")) == {"next": 1}
+    assert list(df["title"]) == ["Brand Manager 0", "Brand Manager 1"]  # refused jobs aren't saved half-read
+
+
+def test_linkedin_stops_when_a_search_is_refused(tmp_path):
+    state = tmp_path / "linkedin.json"
+
+    def scrape(site_name, search_term, **kwargs):
+        df = pd.DataFrame(columns=["site", "title", "company", "job_url", "description"])
+        if search_term == "Marketing Manager":
+            df.attrs = {"errors": {"linkedin": "response status code 429"}}
+        return df
+
+    config = {**CONFIG, "sites": ["linkedin"], "linkedin_max_searches": 4}
+    calls = []
+    _run(config, state, lambda **kw: calls.append(kw["search_term"]) or scrape(**kw), FakePages())
+    assert calls == ["Brand Manager", "Marketing Manager"]
+    assert json.loads(state.read_text(encoding="utf-8")) == {"next": 1}
+
+
+def test_one_unreadable_page_keeps_the_job_without_a_description(tmp_path):
+    def pages(url):
+        return None if url.endswith("-0") else LONG
+
+    df = _run({**CONFIG, "sites": ["linkedin"], "linkedin_max_searches": 1}, tmp_path / "s.json", FakeScrape(), pages)
+    assert len(df) == 2 and df["description"].isna().sum() == 1
 
 
 def test_a_failing_search_does_not_stop_the_run(tmp_path):

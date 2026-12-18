@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import random
 import sys
 import time
 from datetime import date, datetime
@@ -23,9 +24,9 @@ from jobspy import scrape_jobs
 from pipeline import profile as profiles
 from pipeline.console import utf8_output
 from pipeline.duplicates import group_reposts, is_recruiter
-from pipeline.filters import dedupe, in_scope, location_ok
+from pipeline.filters import dedupe, in_scope, job_key, location_ok, title_in_scope
 from pipeline.profile import Profile
-from pipeline.sources import company_boards, remote_boards, repair_text
+from pipeline.sources import company_boards, linkedin, remote_boards, repair_text
 from pipeline.store import read_jsonl
 
 FIELDS = [
@@ -52,18 +53,21 @@ def load_seen(jobs: Path) -> set[str]:
 
 
 LINKEDIN_MAX_SEARCHES = 6  # LinkedIn starts refusing after a handful of searches from one address
-LINKEDIN_PAUSE = 8  # seconds between LinkedIn searches
+LINKEDIN_PAUSE = (20, 40)  # seconds between LinkedIn searches, picked at random each time
+JOB_PAGE_PAUSE = (4, 10)  # seconds before opening each LinkedIn job page
 OTHER_PAUSE = 2
-BLOCKED_SHARE = 0.5  # a LinkedIn search with more than this share of jobs missing a description was cut off
 
 
-def _search(scrape, site: str, term: str, loc: dict, config: dict) -> pd.DataFrame | None:
+def _search(scrape, site: str, term: str, loc: dict, config: dict, descriptions: bool = True) -> pd.DataFrame | None:
     label = f"{site}: {term} @ {loc['name']}"
+    wanted = config.get("results_wanted", 20)
+    if site == "linkedin":
+        wanted = config.get("linkedin_results_wanted", wanted)
     try:
         df = scrape(
             site_name=[site], search_term=term, location=loc["location"], is_remote=loc["is_remote"],
-            results_wanted=config.get("results_wanted", 20), hours_old=config.get("hours_old", 336),
-            country_indeed=config.get("country_indeed", "usa"), fetch_description=True,
+            results_wanted=wanted, hours_old=config.get("hours_old", 336),
+            country_indeed=config.get("country_indeed", "usa"), fetch_description=descriptions,
             description_format="markdown", verbose=0,
         )
     except Exception as exc:  # one failing search shouldn't stop the run
@@ -74,12 +78,6 @@ def _search(scrape, site: str, term: str, loc: dict, config: dict) -> pd.DataFra
     return df
 
 
-def missing_descriptions(df: pd.DataFrame) -> float:
-    if df is None or df.empty or "description" not in df:
-        return 0.0
-    return float(df["description"].fillna("").astype(str).str.strip().eq("").mean())
-
-
 def linkedin_plan(combos: list, start: int, limit: int) -> list[int]:
     """Indexes of the searches to run this time: up to `limit`, starting where the last run stopped."""
     if not combos:
@@ -87,10 +85,57 @@ def linkedin_plan(combos: list, start: int, limit: int) -> list[int]:
     return [(start + i) % len(combos) for i in range(min(limit, len(combos)))]
 
 
-def run_searches(config: dict, state: Path, scrape=None, sleep=time.sleep) -> pd.DataFrame:
+def _cell(row, field: str) -> str | None:
+    value = _clean(row.get(field))
+    return value if isinstance(value, str) else None
+
+
+def open_job_pages(df: pd.DataFrame, worth_opening, describe, opened: set, sleep, pause=random.uniform) -> tuple[pd.DataFrame, bool]:
+    """Fill in descriptions for the LinkedIn rows worth opening, one slow page view at a time.
+
+    Rows not worth opening (a title out of scope, a job already seen) stay without a description, and the
+    filters drop them later. A job that came up in an earlier search this run is dropped. If LinkedIn starts
+    refusing pages, this stops and drops the rows it couldn't read, so they come up again next run.
+    Returns the rows to keep and whether LinkedIn cut the run off.
+    """
+    keep, unread, read = [], [], 0
+    rows = df.to_dict("records")
+    for i, row in enumerate(rows):
+        url = _cell(row, "job_url")
+        if url and url in opened:
+            continue
+        if not url or not worth_opening(_cell(row, "title"), _cell(row, "company")):
+            keep.append(row)
+            continue
+        sleep(pause(*JOB_PAGE_PAUSE))
+        text = describe(url)
+        if text:
+            read += 1
+            opened.add(url)
+            keep.append({**row, "description": text})
+            continue
+        unread.append(row)
+        if len(unread) >= 2 and len(unread) > read:  # mostly refusals: LinkedIn is limiting requests
+            rest = [r for r in rows[i + 1:]
+                    if not (_cell(r, "job_url") and worth_opening(_cell(r, "title"), _cell(r, "company")))]
+            return pd.DataFrame(keep + rest, columns=df.columns), True
+    # A page or two that couldn't be read (taken down, say): keep those jobs without a description.
+    return pd.DataFrame(keep + unread, columns=df.columns), False
+
+
+def run_searches(config: dict, state: Path, scrape=None, sleep=time.sleep, worth_opening=None, describe=None,
+                 pause=random.uniform) -> pd.DataFrame:
     """Indeed: every term in every place. LinkedIn: a few searches per run, carrying on next run where this
-    one stopped, and stopping early when LinkedIn starts cutting results off."""
+    one stopped, and stopping early when LinkedIn starts refusing.
+
+    LinkedIn searches come back without descriptions; only the jobs `worth_opening(title, company)` get their
+    page opened, through `describe(url)`, with a pause before each.
+    """
     scrape = scrape or scrape_jobs
+    worth_opening = worth_opening or (lambda title, company: True)
+    if describe is None:
+        session = linkedin.new_session()
+        describe = lambda url: linkedin.description(url, session)  # noqa: E731
     frames = []
     combos = [(term, loc) for loc in config["locations"] for term in config["terms"]]
 
@@ -104,13 +149,18 @@ def run_searches(config: dict, state: Path, scrape=None, sleep=time.sleep) -> pd
         saved = json.loads(state.read_text(encoding="utf-8")) if state.exists() else {}
         plan = linkedin_plan(combos, saved.get("next", 0), config.get("linkedin_max_searches", LINKEDIN_MAX_SEARCHES))
         next_index = (plan[-1] + 1) % len(combos) if plan else 0
+        opened: set = set()
         for n, index in enumerate(plan):
             if n:
-                sleep(config.get("linkedin_pause", LINKEDIN_PAUSE))
+                sleep(pause(*LINKEDIN_PAUSE))
             term, loc = combos[index]
-            df = _search(scrape, "linkedin", term, loc, config)
-            frames.append(df)
-            if df is not None and len(df) and missing_descriptions(df) > BLOCKED_SHARE:
+            df = _search(scrape, "linkedin", term, loc, config, descriptions=False)
+            refused = df is not None and bool(df.attrs.get("errors", {}).get("linkedin"))
+            cut_off = refused
+            if df is not None and not df.empty and not refused:
+                df, cut_off = open_job_pages(df, worth_opening, describe, opened, sleep, pause)
+                frames.append(df)
+            if cut_off:
                 next_index = index  # cut off: run this search again next time
                 print(f"  ! LinkedIn is limiting requests; the other {len(plan) - n - 1} LinkedIn search(es) "
                       "wait for the next run", file=sys.stderr)
@@ -156,7 +206,12 @@ def main() -> None:
         print("Searching…")
         frames = []
         if "jobspy" in sources and profile.source_on("jobspy") and profile.search.get("terms"):
-            frames.append(run_searches(profile.search, profile.data / "linkedin.json"))
+            seen = load_seen(profile.jobs)
+
+            def worth_opening(title, company):
+                return title_in_scope(title, profile.rules) and job_key(company, title) not in seen
+
+            frames.append(run_searches(profile.search, profile.data / "linkedin.json", worth_opening=worth_opening))
         extra = (remote_boards.fetch_all(profile) if "remote" in sources else []) + (
             company_boards.fetch_all(profile) if "companies" in sources and profile.source_on("companies") else []
         )
